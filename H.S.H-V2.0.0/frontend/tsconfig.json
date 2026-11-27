@@ -30,5 +30,10 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules"]
+  "exclude": [
+    "node_modules",
+    "test-amount-in-words.test.ts",
+    "test-hsh-regression.ts",
+    "test-sync-snapshot-migration.ts"
+  ]
 }

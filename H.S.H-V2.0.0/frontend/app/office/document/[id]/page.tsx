@@ -29,7 +29,7 @@ import { LineHeight } from "@tiptap/extension-text-style/line-height";
 import { Color } from "@tiptap/extension-color";
 import Superscript from "@tiptap/extension-superscript";
 import Subscript from "@tiptap/extension-subscript";
-import Placeholder from "@tiptap/extension-placeholder";
+import { Placeholder } from "@tiptap/extensions";
 import { Indent, getUniformMarkValue } from "../../../../src/lib/office/tiptap-format";
 
 import StyledSelect from "../../../../src/components/common/StyledSelect";

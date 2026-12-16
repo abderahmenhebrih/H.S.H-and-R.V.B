@@ -58,6 +58,9 @@ async function main() {
     "Transfer reversed",
     "transfer.reversed en",
   );
+  eq(resolveNotificationTitle(notif({ title: "New customer order" }), "fr"), "Nouvelle commande client", "RVB order title fr");
+  eq(resolveNotificationTitle(notif({ title: "Request accepted" }), "ar"), "تم قبول الطلب", "RVB request title ar");
+  eq(resolveNotificationTitle(notif({ title: "New message from @worker.tag" }), "fr"), "Nouveau message de @worker.tag", "RVB dynamic chat title fr");
 
   // 2. Every catalog key has a non-empty en/fr/ar entry.
   const keys = [

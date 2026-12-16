@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": false, "outDir": "/tmp/hsh-mission-check", "module": "commonjs", "moduleResolution": "node", "esModuleInterop": true },
+  "include": ["src/lib/database/db.ts", "src/lib/id.ts", "src/repositories/settings.repository.ts", "src/services/settings.service.ts", "src/services/sync/client.ts", "src/services/sync/queue.ts", "src/services/sync/apply.ts", "src/services/sync/tables.ts", "src/services/sync/snapshot-migration.ts", "src/lib/settings.ts", "src/lib/i18n.ts", "src/types/settings/settings.ts", "src/types/entities/notification.ts", "src/lib/notification-presentation.ts", "test-settings-repository.ts", "test-p1-selective-sync.ts", "test-p2-1-settings-snapshot.ts", "test-notification-presentation.ts"],
+  "exclude": ["node_modules"]
+}

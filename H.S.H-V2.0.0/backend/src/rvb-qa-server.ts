@@ -106,13 +106,16 @@ async function seedRvbPhase1Fixtures() {
   const accounts = [
     { role: "manager", tag: "qa.rvb.p1.manager", displayName: "QA RVB Phase1 Manager", linkedEntityType: null, linkedEntityId: null },
     { role: "supervisor", tag: "qa.rvb.p1.supervisor", displayName: "QA RVB Phase1 Supervisor", linkedEntityType: "worker", linkedEntityId: supervisorWorkerId },
+    // Legacy/unlinked supervisor fixture for the manager's existing-account
+    // linking flow. New account creation still requires a worker link.
+    { id: "qa-rvb-p1-supervisor-unlinked", role: "supervisor", tag: "qa.rvb.p1.supervisor.unlinked", displayName: "QA RVB Phase1 Unlinked Supervisor", linkedEntityType: null, linkedEntityId: null },
     { role: "worker", tag: "qa.rvb.p1.worker", displayName: "QA RVB Phase1 Worker", linkedEntityType: "worker", linkedEntityId: roleWorkerId },
     { role: "supplier", tag: "qa.rvb.p1.supplier", displayName: "QA RVB Phase1 Supplier", linkedEntityType: "supplier", linkedEntityId: supplierId },
     { role: "customer", tag: "qa.rvb.p1.customer", displayName: "QA RVB Phase1 Customer", linkedEntityType: "customer", linkedEntityId: customerId },
   ];
 
   await RvbAccountModel.create(accounts.map((account) => ({
-    id: `qa-rvb-p1-${account.role}`,
+    id: account.id || `qa-rvb-p1-${account.role}`,
     createdAt: now,
     updatedAt: now,
     syncStatus: "synced",

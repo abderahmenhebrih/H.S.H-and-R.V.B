@@ -7,6 +7,8 @@ import { runLegacyBackfill } from "./migrate";
 
 let syncInProgress = false;
 let syncPromise: Promise<void> | null = null;
+let pendingSettingsConflictSuccessorRowIds: number[] = [];
+let terminalReconciliationDeferred = false;
 let periodicTimer: any = null;
 let lastSyncAt = 0;
 
@@ -45,22 +47,31 @@ export async function getLastSuccessfulSync(): Promise<number | undefined> {
 }
 
 async function pushPhase(): Promise<void> {
+  pendingSettingsConflictSuccessorRowIds = [];
+  terminalReconciliationDeferred = false;
   const pending = await getPendingSyncOperations();
   if (pending.length === 0) return;
   console.log(`[sync] pushing ${pending.length} operations`);
   setState("syncing");
   try {
-    await syncPendingOperations();
+    const pushResult = await syncPendingOperations();
+    if (Array.isArray(pushResult.settingsConflictSuccessorRowIds)) {
+      pendingSettingsConflictSuccessorRowIds = pushResult.settingsConflictSuccessorRowIds.slice();
+    }
+    terminalReconciliationDeferred = pushResult.reconciliationDeferred === true;
     console.log(`[sync] push completed`);
   } catch (e) {
     console.warn(`[sync] push failed`, e);
+    pendingSettingsConflictSuccessorRowIds = [];
+    terminalReconciliationDeferred = false;
     // Keep pending, will retry later
     throw e;
   }
 }
 
-async function pullPhase(): Promise<void> {
+async function pullPhase(): Promise<boolean> {
   let after = await getServerRevision();
+  let pullOk = true;
   if (after === 0) {
     // Chunked snapshot migration first (bounded memory, resumable). Any
     // transport failure falls back to the legacy full bootstrap below —
@@ -71,9 +82,11 @@ async function pullPhase(): Promise<void> {
       const { runSnapshotMigration } = await import("./snapshot-migration");
       migrated = await runSnapshotMigration();
       after = migrated;
+      pullOk = true;
       console.log(`[sync] snapshot migration applied, now at ${after}`);
     } catch (e) {
       console.warn(`[sync] snapshot migration failed, falling back to bootstrap`, e);
+      pullOk = false;
     }
     if (migrated === null) {
     try {
@@ -86,6 +99,7 @@ async function pullPhase(): Promise<void> {
         const { applySnapshot } = await import("./apply");
         await applySnapshot(snap, bootstrap.currentRevision);
         after = bootstrap.currentRevision;
+        pullOk = true;
         console.log(`[sync] bootstrap snapshot applied, now at ${after}`);
       } else if ((bootstrap as any).changes) {
         // Legacy fallback — also always reconcile
@@ -93,10 +107,12 @@ async function pullPhase(): Promise<void> {
         console.log(`[sync] bootstrap ${ch.length} changes at rev ${bootstrap.currentRevision}`);
         await applyBootstrapChanges(ch, bootstrap.currentRevision);
         after = bootstrap.currentRevision;
+        pullOk = true;
         console.log(`[sync] bootstrap applied, now at ${after}`);
       }
     } catch (e) {
       console.warn(`[sync] bootstrap failed`, e);
+      pullOk = false;
     }
     }
   }
@@ -153,10 +169,12 @@ async function pullPhase(): Promise<void> {
       hasMore = false;
     } catch (e) {
       console.warn(`[sync] pull failed at ${after}`, e);
+      pullOk = false;
       throw e;
     }
   }
   if (totalPulled > 0) console.log(`[sync] pull completed, total ${totalPulled}, now at ${after}`);
+  return pullOk;
 }
 
 let cachedTabOwnerId: string | null = null;
@@ -341,7 +359,42 @@ export async function syncCycle(): Promise<void> {
         // Push first
         await pushPhase();
         // Then pull
-        await pullPhase();
+        const pullCompleted = await pullPhase();
+        // Rebase captured settings-conflict successors only after a successful pull.
+        const successorIds = pendingSettingsConflictSuccessorRowIds.splice(0);
+        if (pullCompleted && successorIds.length > 0) {
+          try {
+            const { getServerRevision } = await import("./queue");
+            const rev = await getServerRevision().catch(() => 0);
+            if (rev > 0) {
+              for (const rowId of successorIds) {
+                try {
+                  const row: any = await db.syncOperations.get(rowId);
+                  if (!row || row.synced) continue;
+                  const st = (row as any).status;
+                  if (st === "terminal" || st === "in_flight") continue;
+                  if (typeof row.baseRevision === "number" && row.baseRevision > rev) continue;
+                  await db.syncOperations.update(rowId, { baseRevision: rev } as any);
+                } catch {}
+              }
+            }
+          } catch {}
+        }
+        if (!pullCompleted || terminalReconciliationDeferred) {
+          pendingSettingsConflictSuccessorRowIds = [];
+          terminalReconciliationDeferred = false;
+          setState("error");
+          return;
+        }
+        terminalReconciliationDeferred = false;
+        const remainingPending = await getPendingSyncCount();
+        if (remainingPending > 0) {
+          // A conflict rebase may have produced a fresh successor after push.
+          // Do not announce a fully synchronized state until a later push drains it.
+          setState("syncing");
+          triggerSync();
+          return;
+        }
         lastSyncAt = Date.now();
         await db.syncMeta.put({ key: "lastSuccessfulSyncAt", value: lastSyncAt });
         setState("synced");
@@ -359,6 +412,8 @@ export async function syncCycle(): Promise<void> {
     } catch (e) {
       setState("error");
       console.warn(`[sync] cycle failed`, e);
+      pendingSettingsConflictSuccessorRowIds = [];
+      terminalReconciliationDeferred = false;
     } finally {
       syncInProgress = false;
       syncPromise = null;

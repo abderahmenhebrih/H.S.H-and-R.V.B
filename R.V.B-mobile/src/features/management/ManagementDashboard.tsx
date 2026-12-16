@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, StyleSheet, ScrollView, RefreshControl, Pressable } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Pressable } from "react-native";
 import { useTheme } from "@/theme/useTheme";
 import { useAuthStore } from "@/stores/auth-store";
 import { router } from "expo-router";
@@ -8,7 +8,7 @@ import { Avatar } from "@/components/common/Avatar";
 import { NotificationBell } from "@/components/common/NotificationBell";
 import { Card } from "@/components/common/Card";
 import { Loading } from "@/components/common/Loading";
-import { isRTL } from "@/i18n";
+import { useLanguage } from "@/i18n";
 import { formatCurrency } from "@/utils/currency";
 import { WorkerDashboard } from "@/features/worker/WorkerDashboard";
 import { getWorkerPortal } from "@/services/worker.service";
@@ -18,8 +18,12 @@ type CardDef = { key: string; title: string; hint: string; icon: keyof typeof Io
 export function ManagementDashboard() {
   const { theme } = useTheme();
   const { account } = useAuthStore();
-  const rtl = isRTL();
+  const { t, isRTL: rtl } = useLanguage();
   const role = account?.role;
+  const roleLabel = role ? t(`roles.${role}`, role) : t("common.statuses.unknown", "Unknown");
+  const statusLabel = account?.status
+    ? t(`common.statuses.${account.status.toLowerCase()}`, account.status)
+    : t("common.statuses.unknown", "Unknown");
 
   // For supervisor, also show own worker profile inline
   const [workerMini, setWorkerMini] = useState<any>(null);
@@ -35,43 +39,43 @@ export function ManagementDashboard() {
   const isManager = role === "manager";
 
   const supervisorCards: CardDef[] = [
-    { key: "customers", title: "Customers", hint: "List, create, edit, sales & orders", icon: "people", route: "/(app)/profile/customers" },
-    { key: "customer-requests", title: "Customer Requests", hint: "Insert shipments & discrepancies", icon: "document-text", route: "/(app)/profile/requests-management" },
-    { key: "customer-orders", title: "Customer Orders", hint: "Place orders, accept/reject", icon: "receipt", route: "/(app)/profile/orders" },
+    { key: "customers", title: t("managementDashboard.cards.customers", "Customers"), hint: t("managementDashboard.cards.customerListHint", "List, create, edit, sales & orders"), icon: "people", route: "/(app)/profile/customers" },
+    { key: "customer-requests", title: t("managementDashboard.cards.customerRequests", "Customer requests"), hint: t("managementDashboard.cards.customerRequestsHint", "Insert shipments & discrepancies"), icon: "document-text", route: "/(app)/profile/requests-management" },
+    { key: "customer-orders", title: t("managementDashboard.cards.customerOrders", "Customer orders"), hint: t("managementDashboard.cards.customerOrdersHint", "Place orders, accept or reject"), icon: "receipt", route: "/(app)/profile/orders" },
   ];
 
   const managerCards: CardDef[] = [
-    { key: "accounts", title: "Accounts & Access", hint: "Tags, roles, linked entities", icon: "key", route: "/(app)/profile/accounts" },
-    { key: "workers", title: "Workers", hint: "Create, edit, bonus/absence", icon: "briefcase", route: "/(app)/profile/workers" },
-    { key: "suppliers", title: "Suppliers", hint: "Create, edit, purchases", icon: "cube", route: "/(app)/profile/suppliers" },
-    { key: "customers", title: "Customers", hint: "Create, edit, sales", icon: "people", route: "/(app)/profile/customers" },
-    { key: "requests", title: "Requests", hint: "Worker • Supplier • Customer", icon: "documents", route: "/(app)/profile/requests-management" },
-    { key: "orders", title: "Orders", hint: "Customer orders review", icon: "receipt", route: "/(app)/profile/orders" },
+    { key: "accounts", title: t("managementDashboard.cards.accounts", "Accounts & access"), hint: t("managementDashboard.cards.accountsHint", "Tags, roles, linked entities"), icon: "key", route: "/(app)/profile/accounts" },
+    { key: "workers", title: t("managementDashboard.cards.workers", "Workers"), hint: t("managementDashboard.cards.workersHint", "Create, edit, bonuses & absences"), icon: "briefcase", route: "/(app)/profile/workers" },
+    { key: "suppliers", title: t("managementDashboard.cards.suppliers", "Suppliers"), hint: t("managementDashboard.cards.suppliersHint", "Create, edit, purchases"), icon: "cube", route: "/(app)/profile/suppliers" },
+    { key: "customers", title: t("managementDashboard.cards.customers", "Customers"), hint: t("managementDashboard.cards.customerListHint", "List, create, edit, sales & orders"), icon: "people", route: "/(app)/profile/customers" },
+    { key: "requests", title: t("managementDashboard.cards.requests", "Requests"), hint: t("managementDashboard.cards.requestsHint", "Worker • Supplier • Customer"), icon: "documents", route: "/(app)/profile/requests-management" },
+    { key: "orders", title: t("managementDashboard.cards.orders", "Orders"), hint: t("managementDashboard.cards.ordersHint", "Review customer orders"), icon: "receipt", route: "/(app)/profile/orders" },
   ];
 
   const cards = isSupervisor ? supervisorCards : managerCards;
 
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.content, { backgroundColor: theme.colors.background }]} refreshControl={<RefreshControl refreshing={false} onRefresh={() => {}} />}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.content, { backgroundColor: theme.colors.background }]}>
       <View style={[styles.header, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs, rtl && { flexDirection: "row-reverse" }]}>
-        <Avatar uri={account?.profilePicture || null} name={account?.displayName || "User"} size={64} />
+        <Avatar uri={account?.profilePicture || null} name={account?.displayName || roleLabel} size={64} />
         <View style={[styles.headerText, rtl && { alignItems: "flex-end", marginLeft: 0, marginRight: 12 }]}>
           <Text style={[styles.name, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{account?.displayName}</Text>
           <Text style={[styles.tag, { color: theme.colors.primary }, rtl && { textAlign: "right" }]}>@{account?.tag}</Text>
-          <Text style={[styles.role, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{account?.role} • {account?.status}</Text>
+          <Text style={[styles.role, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{roleLabel} • {statusLabel}</Text>
         </View>
         <NotificationBell />
       </View>
 
       {isSupervisor && workerMini ? (
         <View style={{ marginTop: 12 }}>
-          <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>My Worker Profile</Text>
+          <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("managementDashboard.myWorkerProfile", "My worker profile")}</Text>
           <Card>
             <Text style={{ color: theme.colors.text, fontWeight: "700" }}>{workerMini.name}</Text>
-            <Text style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{workerMini.position} • {workerMini.status}</Text>
-            <Text style={{ color: theme.colors.primary, fontWeight: "700", marginTop: 8 }}>{formatCurrency(workerMini.balance, "DA")} Current Credit</Text>
+            <Text style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{workerMini.position} • {t(`common.statuses.${String(workerMini.status || "").toLowerCase()}`, String(workerMini.status || ""))}</Text>
+            <Text style={{ color: theme.colors.primary, fontWeight: "700", marginTop: 8 }}>{formatCurrency(workerMini.balance, "DA")} {t("managementDashboard.currentCredit", "Current credit")}</Text>
             <Pressable onPress={() => router.push("/(app)/profile" as any)} style={{ marginTop: 10 }}>
-              <Text style={{ color: theme.colors.primary, fontWeight: "600", fontSize: 13 }}>Open Worker Dashboard →</Text>
+              <Text style={{ color: theme.colors.primary, fontWeight: "600", fontSize: 13 }}>{t("managementDashboard.openWorkerDashboard", "Open worker dashboard")} →</Text>
             </Pressable>
           </Card>
           {/* Inline mini worker dashboard is available via WorkerDashboard for full */}
@@ -84,7 +88,7 @@ export function ManagementDashboard() {
         </View>
       ) : null}
 
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{isSupervisor ? "Customer Management" : "Management"}</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{isSupervisor ? t("managementDashboard.customerSection", "Customer management") : t("managementDashboard.section", "Management")}</Text>
       <View style={styles.grid}>
         {cards.map((c) => (
           <Pressable key={c.key} onPress={() => router.push(c.route as any)} style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs, rtl && { flexDirection: "row-reverse" }]}>
@@ -102,9 +106,9 @@ export function ManagementDashboard() {
 
       {isManager ? (
         <View style={{ marginTop: 12 }}>
-          <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Quick Stats</Text>
+          <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("managementDashboard.quickStats", "Quick stats")}</Text>
           <Card>
-            <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>Management boards use real backend data. Tap a card to manage.</Text>
+            <Text style={{ color: theme.colors.textSecondary, fontSize: 12 }}>{t("managementDashboard.statsHint", "Management boards use real backend data. Tap a card to manage.")}</Text>
           </Card>
         </View>
       ) : null}

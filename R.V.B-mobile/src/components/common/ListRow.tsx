@@ -1,11 +1,11 @@
 import React from "react";
 import { View, Text, StyleSheet, Pressable } from "react-native";
 import { useTheme } from "@/theme/useTheme";
-import { isRTL } from "@/i18n";
+import { useIsRTL } from "@/i18n";
 
 export function ListRow({ label, value, onPress }: { label: string; value: string; onPress?: () => void }) {
   const { theme } = useTheme();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
   const content = (
     <View style={[styles.row, { borderBottomColor: theme.colors.border }, rtl && { flexDirection: "row-reverse" }]}>
       <Text style={[styles.label, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{label}</Text>

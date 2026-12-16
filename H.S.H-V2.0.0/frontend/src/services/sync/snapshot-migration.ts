@@ -49,7 +49,7 @@ export async function runSnapshotMigration(): Promise<number> {
       if (!page.hasMore) break;
       cursor = page.nextCursor;
     }
-    await applySnapshotEntity(entity, docs);
+    await applySnapshotEntity(entity, docs, pageRevision);
     snapshotRevision = pageRevision;
     try {
       await db.syncMeta.put({ key: PROGRESS_KEY, value: { entityIndex: i + 1, cursor: null, revision: snapshotRevision, startedAt: Date.now() } });

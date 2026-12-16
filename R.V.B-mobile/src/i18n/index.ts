@@ -67,3 +67,8 @@ export function useLanguage(): {
   };
   return { lang, t: translate, isRTL: lang === "ar" };
 }
+
+/** Reactive RTL selector for components that only need layout direction. */
+export function useIsRTL(): boolean {
+  return useLanguage().isRTL;
+}

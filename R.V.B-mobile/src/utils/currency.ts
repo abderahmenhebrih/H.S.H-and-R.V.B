@@ -1,12 +1,14 @@
-export function formatCurrency(amount: number, currency: string = "DA"): string {
+import { getCurrentLanguage, type Language } from "./date";
+
+export function formatCurrency(amount: number, currency: string = "DA", language: Language = getCurrentLanguage()): string {
   if (typeof amount !== "number" || isNaN(amount)) return `0 ${currency}`;
-  // Use French-style spacing for DA, but keep consistent
+  const locale = language === "fr" ? "fr-FR" : language === "ar" ? "ar-DZ-u-nu-latn" : "en-GB";
   try {
     // Keep raw currency code, not relying on Intl currency (DA not standard)
-    const formatted = new Intl.NumberFormat("fr-DZ", { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
+    const formatted = new Intl.NumberFormat(locale, { minimumFractionDigits: 0, maximumFractionDigits: 0, numberingSystem: "latn" }).format(amount);
     return `${formatted} ${currency}`;
   } catch {
-    return `${amount.toLocaleString("fr-FR")} ${currency}`;
+    return `${amount.toLocaleString(locale, { maximumFractionDigits: 0 })} ${currency}`;
   }
 }
 

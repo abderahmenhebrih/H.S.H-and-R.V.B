@@ -462,7 +462,7 @@ export default function RvbShell({
     { icon: MessagesSquare, key: "chats" as any, label: t.nav.mainChats, path: "/rvb/chats?category=main" },
     { icon: Inbox, key: "chats" as any, label: t.nav.secondaryChats, path: "/rvb/chats?category=secondary" },
     { icon: LayoutDashboard, key: "dashboard" as any, label: t.nav.dashboard, path: "/rvb" },
-    { icon: Search, key: "directory" as any, label: t.nav.directory, path: "/rvb/directory" },
+    { icon: Search, key: "directory" as any, label: t.nav.search, path: "/rvb/directory" },
     { icon: SettingsIcon, key: "settings" as any, label: t.nav.settings, path: "/rvb/settings" },
   ];
   const supervisorNav: NavItem[] = [
@@ -529,6 +529,11 @@ export default function RvbShell({
   // Translated labels always win; canonical English `item.label` and the
   // raw key are code-only fallbacks and are never preferred over `t`.
   function rvbDisplayLabel(item: NavItem): string {
+    // Portal navigation has two distinct destinations sharing the `chats`
+    // page key; preserve their localized route labels instead of collapsing
+    // both entries into the generic manager label.
+    if (isSecondary && item.key === "chats") return item.label;
+    if (isSecondary && item.key === "directory") return navLabels.search;
     return (navLabels as any)[item.key] || (item.label as string) || String(item.key);
   }
 

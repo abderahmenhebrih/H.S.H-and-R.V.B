@@ -4,6 +4,7 @@ import { Star } from "lucide-react";
 import type { Notification } from "../../types/entities/notification";
 import {
   formatRelativeTime,
+  formatNotificationAmount,
   getNotificationAction,
   getNotificationIcon,
   getNotificationImportance,
@@ -47,7 +48,11 @@ export default function NotificationItem({ notification: n, language, showDetail
   // Viewer-language copy: keyed notifications resolve here (language switch
   // re-renders instantly); legacy rows fall back to stored text.
   const displayTitle = resolveNotificationTitle(n, language);
-  const displayMessage = resolveNotificationMessage(n, language);
+  const displayMessage = resolveNotificationMessage(
+    n,
+    language,
+    (amount, currency) => formatNotificationAmount(amount, currency, language),
+  );
 
   const ariaBits = [displayTitle, displayMessage];
   if (unread) ariaBits.push(language === "fr" ? "non lu" : language === "ar" ? "غير مقروء" : "unread");

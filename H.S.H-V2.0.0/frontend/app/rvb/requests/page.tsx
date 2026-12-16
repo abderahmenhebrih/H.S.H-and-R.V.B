@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import RvbShell from "../../../src/components/rvb/RvbShell";
 import StyledSelect from "../../../src/components/common/StyledSelect";
 import { rvbUiPreferencesService, RVB_UI_PREFERENCES_EVENT } from "@/src/services/rvb-ui-preferences.service";
-import { DEFAULT_SETTINGS, formatCurrency } from "../../../src/lib/settings";
+import { DEFAULT_SETTINGS, formatCurrency as formatCurrencyBase } from "../../../src/lib/settings";
 import type { Settings, Language } from "../../../src/types/settings/settings";
 import { useRvbAuth } from "../../../src/contexts/RvbAuthContext";
 import RvbAuthGuard from "../../../src/components/rvb/RvbAuthGuard";
@@ -423,6 +423,7 @@ function RequestsInner() {
 
   const lang = (settings.language as Language) || "en";
   const t = (TR as any)[lang] ?? TR.en;
+  const formatCurrency = (amount: number, currency: any) => formatCurrencyBase(amount, currency, lang);
   const isRtl = lang === "ar";
 
   // Settings listener

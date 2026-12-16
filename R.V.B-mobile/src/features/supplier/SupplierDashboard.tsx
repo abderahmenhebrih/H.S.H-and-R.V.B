@@ -10,8 +10,8 @@ import { useAuthStore } from "@/stores/auth-store";
 import { getSupplierPortal, getSupplierPurchases, getSupplierPayments, getSupplierRequests, getConfig } from "@/services/supplier.service";
 import type { SupplierProfile, SupplierPurchase, SupplierPayment, SupplierRequest } from "@/types/supplier";
 import { formatCurrency } from "@/utils/currency";
-import { formatDate, formatDateTime, getCurrentLanguage } from "@/utils/date";
-import { isRTL } from "@/i18n";
+import { formatDate, formatDateTime } from "@/utils/date";
+import { useIsRTL, useLanguage } from "@/i18n";
 import { sanitizeForSupplierPdf, buildSupplierPdfHtml } from "@/utils/pdf-supplier";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
@@ -21,7 +21,7 @@ import { useTheme } from "@/theme/useTheme";
 
 function SummaryCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   const { theme } = useTheme();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
   return (
     <View
       style={[
@@ -40,7 +40,7 @@ function SummaryCard({ label, value, sub }: { label: string; value: string; sub?
 
 function Row({ label, value }: { label: string; value: string }) {
   const { theme } = useTheme();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
   return (
     <View
       style={[
@@ -88,10 +88,10 @@ export function SupplierDashboard() {
       setRequests(reqRes.requests || []);
       setCurrency(cfgRes.currency || "DA");
     } catch (e: any) {
-      if (e?.code === "RVB_SESSION_REVOKED") setError("Session revoked. Please login again.");
-      else if (e?.code === "NETWORK_ERROR") setError("Connection problem. Pull to retry.");
-      else if (e?.status === 404) setError(e?.message || "Supplier not found. Check linked entity.");
-      else setError(e?.message || "Failed to load supplier data");
+      if (e?.code === "RVB_SESSION_REVOKED") setError("portalCommon.sessionRevoked");
+      else if (e?.code === "NETWORK_ERROR") setError("portalCommon.connectionProblem");
+      else if (e?.status === 404) setError("supplierDashboard.notFound");
+      else setError("supplierDashboard.loadFailed");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -102,8 +102,7 @@ export function SupplierDashboard() {
 
   const onRefresh = () => { setRefreshing(true); loadAll(); };
 
-  const rtl = isRTL();
-  const lang = getCurrentLanguage();
+  const { t, lang, isRTL: rtl } = useLanguage();
 
   const handlePdf = async () => {
     if (!supplier) return;
@@ -118,19 +117,19 @@ export function SupplierDashboard() {
         if (await Sharing.isAvailableAsync()) {
           await Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: `Supplier-${supplier.name}.pdf` });
         } else {
-          Alert.alert("PDF Generated", uri);
+          Alert.alert(t("portalCommon.pdfGenerated", "PDF generated"), uri);
         }
       }
-    } catch (e: any) {
-      Alert.alert("PDF Failed", e?.message || "Could not generate PDF");
+    } catch {
+      Alert.alert(t("portalCommon.pdfFailed", "PDF failed"), t("portalCommon.couldNotGeneratePdf", "Could not generate PDF"));
     } finally {
       setPdfLoading(false);
     }
   };
 
-  if (loading) return <Loading message="Loading supplier profile..." />;
-  if (error && !supplier) return <ErrorState title="Could not load supplier" message={error} onRetry={loadAll} />;
-  if (!supplier) return <ErrorState title="Supplier not found" message={error || "No supplier linked to this account."} onRetry={loadAll} />;
+  if (loading) return <Loading message={t("supplierDashboard.loading", "Loading supplier profile...")} />;
+  if (error && !supplier) return <ErrorState title={t("supplierDashboard.loadFailed", "Failed to load supplier data")} message={t(error)} onRetry={loadAll} />;
+  if (!supplier) return <ErrorState title={t("supplierDashboard.notFound", "Supplier not found")} message={error ? t(error) : t("supplierDashboard.noLinkedEntity", "No supplier linked to this account.")} onRetry={loadAll} />;
 
   return (
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
@@ -146,57 +145,57 @@ export function SupplierDashboard() {
         <View style={[styles.headerText, rtl && { alignItems: "flex-end", marginLeft: 0, marginRight: 12 }]}>
           <Text style={[styles.name, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{supplier.name}</Text>
           <Text style={[styles.tag, { color: theme.colors.primary }, rtl && { textAlign: "right" }]}>@{account?.tag}</Text>
-          <Text style={[styles.role, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Supplier • {supplier.id.slice(0,8)}</Text>
+          <Text style={[styles.role, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("roles.supplier", "Supplier")} • {supplier.id.slice(0,8)}</Text>
         </View>
         <NotificationBell />
       </View>
 
-      {error ? <View style={{ marginTop: 12 }}><ErrorState title="Connection problem" message={error} onRetry={loadAll} /></View> : null}
+      {error ? <View style={{ marginTop: 12 }}><ErrorState title={t("portalCommon.connectionProblem", "Connection problem")} message={t(error)} onRetry={loadAll} /></View> : null}
 
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Summary</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("supplierDashboard.summary", "Summary")}</Text>
       <View style={styles.summaryGrid}>
-        <SummaryCard label="Current Balance" value={formatCurrency(supplier.balance, currency)} sub="Supplier.balance" />
-        <SummaryCard label="Purchases" value={`${purchases.length}`} sub={purchases.length? "supplies" : "No purchases"} />
-        <SummaryCard label="Payments" value={`${payments.length}`} sub={payments.length? "payments" : "No payments"} />
-        <SummaryCard label="Currency" value={currency} />
+        <SummaryCard label={t("supplierDashboard.currentBalance", "Current balance")} value={formatCurrency(supplier.balance, currency)} />
+        <SummaryCard label={t("supplierDashboard.purchases", "Purchases")} value={`${purchases.length}`} sub={purchases.length ? t("supplierDashboard.supplies", "supplies") : t("supplierDashboard.noPurchases", "No purchases")} />
+        <SummaryCard label={t("supplierDashboard.payments", "Payments")} value={`${payments.length}`} sub={payments.length ? t("supplierDashboard.payments", "Payments") : t("supplierDashboard.noPayments", "No payments")} />
+        <SummaryCard label={t("supplierDashboard.currency", "Currency")} value={currency} />
       </View>
 
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right", marginTop: 16 }]}>Profile Details</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right", marginTop: 16 }]}>{t("supplierDashboard.profileDetails", "Profile details")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
-        <Row label="Name" value={supplier.name} />
-        <Row label="Phone" value={supplier.phone} />
-        <Row label="Address" value={supplier.address || "-"} />
-        <Row label="ID Number" value={supplier.identificationNumber || "-"} />
-        <Row label="Email" value={supplier.email || "-"} />
-        <Row label="Notes" value={supplier.notes || "-"} />
-        <Row label="Current Balance" value={formatCurrency(supplier.balance, currency)} />
-        <Row label="Currency" value={currency} />
+        <Row label={t("supplierDashboard.name", "Name")} value={supplier.name} />
+        <Row label={t("supplierDashboard.phone", "Phone")} value={supplier.phone} />
+        <Row label={t("supplierDashboard.address", "Address")} value={supplier.address || "-"} />
+        <Row label={t("supplierDashboard.idNumber", "ID number")} value={supplier.identificationNumber || "-"} />
+        <Row label={t("supplierDashboard.email", "Email")} value={supplier.email || "-"} />
+        <Row label={t("supplierDashboard.notes", "Notes")} value={supplier.notes || "-"} />
+        <Row label={t("supplierDashboard.currentBalance", "Current balance")} value={formatCurrency(supplier.balance, currency)} />
+        <Row label={t("supplierDashboard.currency", "Currency")} value={currency} />
       </View>
 
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Purchase / Supply History</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("supplierDashboard.purchaseHistory", "Purchase / supply history")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
-        {purchases.length===0 ? <Empty title="No purchases recorded." message="Your accepted supplies will appear here as Purchases." /> : purchases.slice(0,10).map(p=>(
+        {purchases.length===0 ? <Empty title={t("supplierDashboard.noPurchasesRecorded", "No purchases recorded.")} message={t("supplierDashboard.acceptedSuppliesWillAppear", "Accepted supplies will appear here as purchases.")} /> : purchases.slice(0,10).map(p=>(
           <View key={p.id} style={[styles.eventRow, { borderBottomColor: theme.colors.border }]}>
             <Text style={[styles.eventType, { color: theme.colors.text }]}>{formatDate(p.date, lang)} • {formatCurrency(p.total, currency)}</Text>
             <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{p.items.map(i=> `${i.productId} x${i.quantity} ${i.weightKg}kg @${i.price}`).join(" | ").slice(0,120)}</Text>
-            <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>ID {p.id.slice(0,8)} • {p.items.length} items</Text>
+            <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>ID {p.id.slice(0,8)} • {p.items.length} {t("supplierDashboard.items", "items")}</Text>
           </View>
         ))}
       </View>
 
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Payment History</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("supplierDashboard.paymentHistory", "Payment history")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
-        {payments.length===0 ? <Empty title="No payments recorded." message={payments.length===0 ? "Payment history is currently not available through portal or no payments yet." : ""} /> : payments.slice(0,10).map(p=>(
+        {payments.length===0 ? <Empty title={t("supplierDashboard.noPaymentsRecorded", "No payments recorded.")} message={t("supplierDashboard.paymentsUnavailable", "Payment history is unavailable or no payments exist yet.")} /> : payments.slice(0,10).map(p=>(
           <View key={p.id} style={[styles.eventRow, { borderBottomColor: theme.colors.border }]}>
             <Text style={[styles.eventType, { color: theme.colors.text }]}>{formatCurrency(p.amount, currency)}</Text>
-            <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{p.note || "Payment"}</Text>
+            <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{p.note || t("portalCommon.payment", "Payment")}</Text>
             <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>{formatDate(p.date, lang)}</Text>
           </View>
         ))}
       </View>
 
       {/* Supplier Actions — neutral management-style action cards (no legacy teal) */}
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Supplier Actions</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("supplierDashboard.supplierActions", "Supplier actions")}</Text>
       <View style={styles.actionsGrid}>
         <Pressable
           onPress={()=> router.push("/(app)/profile/supply" as any)}
@@ -208,8 +207,8 @@ export function SupplierDashboard() {
           ]}
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>New Supply</Text>
-            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Items: product, quantity, weight, price</Text>
+            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{t("supplierDashboard.newSupply", "New supply")}</Text>
+            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("supplierDashboard.supplyItemsHint", "Items: product, quantity, weight, price")}</Text>
           </View>
           <Ionicons name={rtl ? "chevron-back" : "chevron-forward"} size={18} color={theme.colors.primary} />
         </Pressable>
@@ -223,33 +222,33 @@ export function SupplierDashboard() {
           ]}
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>Discrepancy Report</Text>
-            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Description ≤2000 chars</Text>
+            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{t("supplierDashboard.discrepancyReport", "Discrepancy report")}</Text>
+            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("portalCommon.descriptionMax", "Description ≤2000 chars")}</Text>
           </View>
           <Ionicons name={rtl ? "chevron-back" : "chevron-forward"} size={18} color={theme.colors.primary} />
         </Pressable>
       </View>
 
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Request History</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("supplierDashboard.requestHistory", "Request history")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
-        {requests.length===0 ? <Empty title="No requests yet" message="Your New Supply and Discrepancy requests will appear here." /> : requests.slice(0,20).map(r=> <RequestRow key={r.id} req={r} currency={currency} lang={lang} />)}
-        {requests.length>0 ? <Pressable onPress={()=> router.push("/(app)/profile/supplier-requests" as any)} style={styles.linkBtn}><Text style={[styles.linkText, { color: theme.colors.primary }]}>View all requests ({requests.length}) →</Text></Pressable> : null}
+        {requests.length===0 ? <Empty title={t("supplierDashboard.noRequests", "No requests yet")} message={t("supplierDashboard.requestHistoryHint", "Your supply and discrepancy requests will appear here.")} /> : requests.slice(0,20).map(r=> <RequestRow key={r.id} req={r} currency={currency} lang={lang} />)}
+        {requests.length>0 ? <Pressable onPress={()=> router.push("/(app)/profile/supplier-requests" as any)} style={styles.linkBtn}><Text style={[styles.linkText, { color: theme.colors.primary }]}>{t("supplierDashboard.viewAllRequests", "View all requests ({count}) →").replace("{count}", String(requests.length))}</Text></Pressable> : null}
       </View>
 
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Activity</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("supplierDashboard.activity", "Activity")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
-        <Empty title="Activity via Requests" message="Supplier activity is tracked via request history and purchases. Direct Supplier activity endpoint is currently not exposed; request history remains source of truth." />
-        <Pressable onPress={()=> router.push("/(app)/profile/supplier-requests" as any)} style={styles.linkBtn}><Text style={[styles.linkText, { color: theme.colors.primary }]}>View requests →</Text></Pressable>
+        <Empty title={t("supplierDashboard.activityViaRequests", "Activity via requests")} message={t("supplierDashboard.activityHint", "Supplier activity is tracked through request history and purchases.")} />
+        <Pressable onPress={()=> router.push("/(app)/profile/supplier-requests" as any)} style={styles.linkBtn}><Text style={[styles.linkText, { color: theme.colors.primary }]}>{t("supplierDashboard.viewRequests", "View requests →")}</Text></Pressable>
       </View>
 
       {/* Export (brown primary CTA preserved) */}
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
-        <Text style={[styles.actionTitle, { color: theme.colors.text }]}>Export</Text>
-        <Text style={[styles.actionHint, { color: theme.colors.textSecondary }]}>Generate a safe Supplier summary PDF (own information only).</Text>
+        <Text style={[styles.actionTitle, { color: theme.colors.text }]}>{t("supplierDashboard.export", "Export")}</Text>
+        <Text style={[styles.actionHint, { color: theme.colors.textSecondary }]}>{t("supplierDashboard.safePdf", "Generate a safe supplier summary PDF using your information only.")}</Text>
         <View style={{ marginTop: 12 }}>
-          <Button title={pdfLoading ? "Generating..." : "Export Supplier PDF"} onPress={handlePdf} loading={pdfLoading} />
-          <Text style={[styles.pdfHint, { color: theme.colors.textTertiary }]}>Web: print preview • Native: share sheet • Sensitive fields excluded</Text>
-          {Platform.OS==="web" ? <Text style={[styles.pdfHint, { color: theme.colors.textTertiary }]}>On web, allow popups for print.</Text> : null}
+          <Button title={pdfLoading ? t("portalCommon.pdfGenerating", "Generating...") : t("supplierDashboard.exportPdf", "Export supplier PDF")} onPress={handlePdf} loading={pdfLoading} />
+          <Text style={[styles.pdfHint, { color: theme.colors.textTertiary }]}>{t("supplierDashboard.pdfFooter", "Web: print preview • Native: share sheet • Sensitive fields excluded.")}</Text>
+          {Platform.OS==="web" ? <Text style={[styles.pdfHint, { color: theme.colors.textTertiary }]}>{t("supplierDashboard.webPopupHint", "On web, allow popups for print.")}</Text> : null}
         </View>
       </View>
 
@@ -260,25 +259,26 @@ export function SupplierDashboard() {
 
 function RequestRow({req, currency, lang}:{req:SupplierRequest; currency:string; lang:any}){
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const statusColors =
     req.status==="accepted"
       ? { bg: theme.colors.statusAcceptedBg, border: theme.colors.statusAcceptedBorder, text: theme.colors.statusAcceptedText }
       : req.status==="rejected"
         ? { bg: theme.colors.statusRejectedBg, border: theme.colors.statusRejectedBorder, text: theme.colors.statusRejectedText }
         : { bg: theme.colors.statusUnderReviewBg, border: theme.colors.statusUnderReviewBorder, text: theme.colors.statusUnderReviewText };
-  const statusLabel = req.status==="under_review" ? "Under Review" : req.status==="accepted" ? "Accepted" : "Rejected";
+  const statusLabel = t(`common.statuses.${String(req.status || "").toLowerCase()}`, String(req.status || "").replace(/_/g, " "));
   return (
     <Pressable onPress={()=> router.push({pathname:"/(app)/profile/supplier-requests" as any, params:{id:req.id}} as any)} style={[styles.requestRow, { borderBottomColor: theme.colors.border }]}>
       <View style={{flex:1}}>
         <View style={{flexDirection:"row", alignItems:"center", gap:8}}>
-          <Text style={[styles.eventType, { color: theme.colors.text }]}>{req.type}</Text>
+          <Text style={[styles.eventType, { color: theme.colors.text }]}>{t(`requestsManagementPage.types.${String(req.type || "").toLowerCase()}`, String(req.type || "").replace(/_/g, " "))}</Text>
           <View style={[styles.badge, { backgroundColor: statusColors.bg, borderColor: statusColors.border }]}><Text style={[styles.badgeText, { color: statusColors.text }]}>{statusLabel}</Text></View>
         </View>
         {req.type==="new_supply" && req.items ? <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]} numberOfLines={2}>{req.items.map(i=> `${i.productId} ${i.quantity}x ${i.weightKg}kg @${i.price}`).join(", ").slice(0,120)}</Text> : null}
-        {req.total !== null && req.total !== undefined ? <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>Total: {formatCurrency(req.total, currency)} (server authoritative)</Text> : null}
+        {req.total !== null && req.total !== undefined ? <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{t("customerDashboard.total", "Total")}: {formatCurrency(req.total, currency)} ({t("customerDashboard.serverPriceAuthoritative", "server price authoritative")})</Text> : null}
         {req.description ? <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]} numberOfLines={2}>{req.description}</Text> : null}
-        <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>Submitted {formatDateTime(req.submittedAt, lang)}{req.reviewedAt ? ` • Reviewed ${formatDateTime(req.reviewedAt, lang)}` : ""}</Text>
-        {req.notes ? <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>Review note: {req.notes}</Text> : null}
+        <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>{t("portalCommon.submitted", "Submitted")} {formatDateTime(req.submittedAt, lang)}{req.reviewedAt ? ` • ${t("portalCommon.reviewed", "Reviewed")} ${formatDateTime(req.reviewedAt, lang)}` : ""}</Text>
+        {req.notes ? <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{t("portalCommon.reviewNote", "Review note")}: {req.notes}</Text> : null}
       </View>
     </Pressable>
   );

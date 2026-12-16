@@ -13,11 +13,11 @@ import { useTheme } from "@/theme/useTheme";
 import { getConversations, createGroup, createDM } from "@/services/chat.service";
 import { searchDirectory } from "@/services/directory.service";
 import { router } from "expo-router";
-import { isRTL } from "@/i18n";
+import { useIsRTL } from "@/i18n";
 
 export default function SecondaryChatsScreen({ bare = false }: { bare?: boolean }) {
   const { theme } = useTheme();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
   const [conversations, setConversations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

@@ -8,7 +8,7 @@ import { getWorkerActivities } from "@/services/worker.service";
 import { api } from "@/api/client";
 import type { WorkerActivity } from "@/types/worker";
 import { formatDateTime, getCurrentLanguage } from "@/utils/date";
-import { isRTL } from "@/i18n";
+import { useIsRTL } from "@/i18n";
 import { router } from "expo-router";
 import { useTheme } from "@/theme/useTheme";
 import { useAuthStore } from "@/stores/auth-store";
@@ -22,7 +22,7 @@ export default function ActivityScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const lang = getCurrentLanguage();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
 
   const load = useCallback(async () => {
     setError(null);

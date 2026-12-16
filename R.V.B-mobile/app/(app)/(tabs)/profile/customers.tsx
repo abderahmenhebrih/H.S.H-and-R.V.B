@@ -12,11 +12,11 @@ import { getCustomers, createCustomer, updateCustomer, deleteCustomer, getCustom
 import { getRequests, getCustomerOrders } from "@/services/management.service";
 import { formatCurrency } from "@/utils/currency";
 import { formatDateTime } from "@/utils/date";
-import { isRTL } from "@/i18n";
+import { useLanguage } from "@/i18n";
 
 export default function CustomersManagement() {
   const { theme } = useTheme();
-  const rtl = isRTL();
+  const { t, lang, isRTL: rtl } = useLanguage();
   const [customers, setCustomers] = useState<any[]>([]);
   const [filtered, setFiltered] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,8 +40,8 @@ export default function CustomersManagement() {
       const data = await getCustomers();
       setCustomers(data);
       setFiltered(data);
-    } catch (e: any) {
-      setError(e?.message || "Failed to load customers");
+    } catch {
+      setError("customersPage.loadFailed");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -79,7 +79,7 @@ export default function CustomersManagement() {
 
   const handleCreate = async () => {
     if (!form.name.trim() || !form.phone.trim() || !form.type.trim()) {
-      Alert.alert("Invalid", "Name, phone and type required");
+      Alert.alert(t("customersPage.invalid", "Invalid"), t("customersPage.requiredFields", "Name, phone and type are required"));
       return;
     }
     setSubmitting(true);
@@ -88,9 +88,9 @@ export default function CustomersManagement() {
       setShowCreate(false);
       setForm({ name: "", phone: "", type: "Retail", address: "" });
       load();
-      Alert.alert("Success", "Customer created");
-    } catch (e: any) {
-      Alert.alert("Failed", e?.message || "Create failed");
+      Alert.alert(t("customersPage.success", "Success"), t("customersPage.created", "Customer created"));
+    } catch {
+      Alert.alert(t("customersPage.failed", "Failed"), t("customersPage.createFailed", "Create failed"));
     } finally {
       setSubmitting(false);
     }
@@ -99,48 +99,48 @@ export default function CustomersManagement() {
     if (!detail) return;
     try {
       await updateCustomer(detail.id, { phone: editForm.phone.trim() || undefined, address: editForm.address.trim() || undefined });
-      Alert.alert("Success", "Customer updated");
+      Alert.alert(t("customersPage.success", "Success"), t("customersPage.updated", "Customer updated"));
       load();
       const updated = await getCustomers().then((ws) => ws.find((x: any) => x.id === detail.id));
       if (updated) setDetail(updated);
-    } catch (e: any) {
-      Alert.alert("Failed", e?.message || "Edit failed");
+    } catch {
+      Alert.alert(t("customersPage.failed", "Failed"), t("customersPage.editFailed", "Edit failed"));
     }
   };
   const handleDelete = async () => {
     if (!detail) return;
-    Alert.alert("Delete Customer", `Delete ${detail.name}? Requires balance 0 and no sales/payments.`, [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("customersPage.deleteTitle", "Delete customer"), t("customersPage.deleteConfirm", "Delete {name}? Requires balance 0 and no sales or payments.").replace("{name}", detail.name), [
+      { text: t("customersPage.cancel", "Cancel"), style: "cancel" },
       {
-        text: "Delete",
+        text: t("customersPage.deleteButton", "Delete"),
         style: "destructive",
         onPress: async () => {
           try {
             await deleteCustomer(detail.id);
-            Alert.alert("Deleted", "Customer deleted");
+            Alert.alert(t("customersPage.deleted", "Customer deleted"));
             setSelected(null);
             load();
-          } catch (e: any) {
-            Alert.alert("Failed", e?.message || "Delete failed");
+          } catch {
+            Alert.alert(t("customersPage.failed", "Failed"), t("customersPage.deleteFailed", "Delete failed"));
           }
         },
       },
     ]);
   };
 
-  if (loading) return <Loading message="Loading customers..." />;
-  if (error && customers.length === 0) return <ErrorState title="Could not load customers" message={error} onRetry={load} />;
+  if (loading) return <Loading message={t("customersPage.loading", "Loading customers...")} />;
+  if (error && customers.length === 0) return <ErrorState title={t("customersPage.couldNotLoad", "Could not load customers")} message={t(error)} onRetry={load} />;
 
   return (
     <Screen padded={false}>
       <View style={{ padding: 16, backgroundColor: theme.colors.background }}>
-        <Text style={[styles.title, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>Customers</Text>
-        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{customers.length} customers • sales & balance</Text>
+        <Text style={[styles.title, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{t("customersPage.title", "Customers")}</Text>
+        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("customersPage.subtitle", "{count} customers • sales & balance").replace("{count}", String(customers.length))}</Text>
         <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
           <View style={{ flex: 1 }}>
-            <SearchField value={search} onChangeText={setSearch} placeholder="Search name or phone" />
+            <SearchField value={search} onChangeText={setSearch} placeholder={t("customersPage.search", "Search name or phone")} />
           </View>
-          <Button title="+ New" onPress={() => setShowCreate(true)} testID="customer-create-open" />
+          <Button title={t("customersPage.newButton", "+ New")} onPress={() => setShowCreate(true)} testID="customer-create-open" />
         </View>
       </View>
       <FlatList
@@ -148,60 +148,60 @@ export default function CustomersManagement() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ padding: 16, paddingTop: 0 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
-        ListEmptyComponent={<Empty title="No customers" message={search ? "No matching customers" : "No customers yet"} />}
+        ListEmptyComponent={<Empty title={t("customersPage.noCustomers", "No customers")} message={search ? t("customersPage.noMatchingCustomers", "No matching customers") : t("customersPage.noCustomersYet", "No customers yet")} />}
         renderItem={({ item }) => (
           <Pressable onPress={() => openDetail(item)} style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
             <Text style={[styles.name, { color: theme.colors.text }]}>{item.name}</Text>
             <Text style={[styles.sub, { color: theme.colors.textSecondary }]}>{item.phone} • {item.type}</Text>
-            <Text style={[styles.balance, { color: theme.colors.primary }]}>{formatCurrency(item.balance, "DA")} balance</Text>
+            <Text style={[styles.balance, { color: theme.colors.primary }]}>{formatCurrency(item.balance, "DA")} {t("customersPage.balance", "balance")}</Text>
             <Text style={[styles.meta, { color: theme.colors.textTertiary }]}>RC {item.rc || "-"} • NIF {item.nif || "-"}</Text>
           </Pressable>
         )}
       />
-      <AppModal visible={showCreate} onClose={() => setShowCreate(false)} title="New Customer">
+      <AppModal visible={showCreate} onClose={() => setShowCreate(false)} title={t("customersPage.newTitle", "New customer")}>
         <View style={{ gap: 12 }}>
-          <TextInput placeholder="Name *" value={form.name} onChangeText={(v) => setForm({ ...form, name: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="customer-name-input" />
-          <TextInput placeholder="Phone *" value={form.phone} onChangeText={(v) => setForm({ ...form, phone: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} />
-          <TextInput placeholder="Type * (Retail/Wholesale)" value={form.type} onChangeText={(v) => setForm({ ...form, type: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} />
-          <TextInput placeholder="Address" value={form.address} onChangeText={(v) => setForm({ ...form, address: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} />
-          <Button title={submitting ? "Creating..." : "Create Customer"} onPress={handleCreate} loading={submitting} testID="customer-create-submit" />
-          <Button title="Cancel" variant="secondary" onPress={() => setShowCreate(false)} />
+          <TextInput placeholder={t("customersPage.nameRequired", "Name *")} value={form.name} onChangeText={(v) => setForm({ ...form, name: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="customer-name-input" />
+          <TextInput placeholder={t("customersPage.phoneRequired", "Phone *")} value={form.phone} onChangeText={(v) => setForm({ ...form, phone: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} />
+          <TextInput placeholder={t("customersPage.typeRequired", "Type * (Retail/Wholesale)")} value={form.type} onChangeText={(v) => setForm({ ...form, type: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} />
+          <TextInput placeholder={t("customersPage.address", "Address")} value={form.address} onChangeText={(v) => setForm({ ...form, address: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} />
+          <Button title={submitting ? t("customersPage.creating", "Creating...") : t("customersPage.createButton", "Create customer")} onPress={handleCreate} loading={submitting} testID="customer-create-submit" />
+          <Button title={t("customersPage.cancel", "Cancel")} variant="secondary" onPress={() => setShowCreate(false)} />
         </View>
       </AppModal>
-      <AppModal visible={!!selected} onClose={() => setSelected(null)} title={detail ? detail.name : "Customer Detail"}>
+      <AppModal visible={!!selected} onClose={() => setSelected(null)} title={detail ? detail.name : t("customersPage.detailTitle", "Customer detail")}>
         {detail ? (
           <ScrollView contentContainerStyle={{ gap: 12 }}>
             <Text style={[styles.name, { color: theme.colors.text }]}>{detail.name}</Text>
             <Text style={[styles.sub, { color: theme.colors.textSecondary }]}>{detail.phone} • {detail.type}</Text>
-            <Text style={[styles.balance, { color: theme.colors.primary }]}>{formatCurrency(detail.balance, "DA")} balance</Text>
+            <Text style={[styles.balance, { color: theme.colors.primary }]}>{formatCurrency(detail.balance, "DA")} {t("customersPage.balance", "balance")}</Text>
             <View style={[styles.section, { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceHover }]}>
-              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Edit Customer</Text>
-              <TextInput placeholder="Phone" value={editForm.phone} onChangeText={(v) => setEditForm({ ...editForm, phone: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text, marginTop: 8 }]} placeholderTextColor={theme.colors.textTertiary} testID="customer-edit-phone" />
-              <TextInput placeholder="Address" value={editForm.address} onChangeText={(v) => setEditForm({ ...editForm, address: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text, marginTop: 8 }]} placeholderTextColor={theme.colors.textTertiary} />
+              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{t("customersPage.editTitle", "Edit customer")}</Text>
+              <TextInput placeholder={t("customersPage.phone", "Phone")} value={editForm.phone} onChangeText={(v) => setEditForm({ ...editForm, phone: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text, marginTop: 8 }]} placeholderTextColor={theme.colors.textTertiary} testID="customer-edit-phone" />
+              <TextInput placeholder={t("customersPage.address", "Address")} value={editForm.address} onChangeText={(v) => setEditForm({ ...editForm, address: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text, marginTop: 8 }]} placeholderTextColor={theme.colors.textTertiary} />
               <View style={{ marginTop: 8 }}>
-                <Button title="Save Edit" onPress={handleEdit} testID="customer-edit-save" />
+                <Button title={t("customersPage.saveEdit", "Save edit")} onPress={handleEdit} testID="customer-edit-save" />
               </View>
               <View style={{ marginTop: 8 }}>
-                <Button title="Delete Customer" variant="secondary" onPress={handleDelete} testID="customer-delete" />
+                <Button title={t("customersPage.deleteCustomer", "Delete customer")} variant="secondary" onPress={handleDelete} testID="customer-delete" />
               </View>
             </View>
             <View style={[styles.section, { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceHover }]}>
-              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Sales ({sales.length})</Text>
-              {sales.length === 0 ? <Text style={{ color: theme.colors.textTertiary, fontSize: 12 }}>No sales</Text> : sales.slice(0, 5).map((s: any) => <Text key={s.id} style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{formatDateTime(s.date, "en")} • {formatCurrency(s.total, "DA")} • {s.items?.length || 0} items</Text>)}
+              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{t("customersPage.sales", "Sales")} ({sales.length})</Text>
+              {sales.length === 0 ? <Text style={{ color: theme.colors.textTertiary, fontSize: 12 }}>{t("customersPage.noSales", "No sales")}</Text> : sales.slice(0, 5).map((s: any) => <Text key={s.id} style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{formatDateTime(s.date, lang)} • {formatCurrency(s.total, "DA")} • {s.items?.length || 0} {t("customersPage.items", "items")}</Text>)}
             </View>
             <View style={[styles.section, { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceHover }]}>
-              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Payments ({payments.length})</Text>
-              {payments.length === 0 ? <Text style={{ color: theme.colors.textTertiary, fontSize: 12 }}>No payments</Text> : payments.slice(0, 5).map((p: any) => <Text key={p.id} style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{formatCurrency(p.amount, "DA")} • {p.note || ""}</Text>)}
+              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{t("customersPage.payments", "Payments")} ({payments.length})</Text>
+              {payments.length === 0 ? <Text style={{ color: theme.colors.textTertiary, fontSize: 12 }}>{t("customersPage.noPayments", "No payments")}</Text> : payments.slice(0, 5).map((p: any) => <Text key={p.id} style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{formatCurrency(p.amount, "DA")} • {p.note || ""}</Text>)}
             </View>
             <View style={[styles.section, { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceHover }]}>
-              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Requests ({requests.length})</Text>
-              {requests.length === 0 ? <Text style={{ color: theme.colors.textTertiary, fontSize: 12 }}>No requests</Text> : requests.slice(0, 5).map((r: any) => <Text key={r.id} style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{r.type} • {r.status} • {r.total ? formatCurrency(r.total, "DA") : ""}</Text>)}
+              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{t("customersPage.requests", "Requests")} ({requests.length})</Text>
+              {requests.length === 0 ? <Text style={{ color: theme.colors.textTertiary, fontSize: 12 }}>{t("customersPage.noRequests", "No requests")}</Text> : requests.slice(0, 5).map((r: any) => <Text key={r.id} style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{r.type} • {t(`common.statuses.${String(r.status || "").toLowerCase()}`, String(r.status || "").replace(/_/g, " "))} • {r.total ? formatCurrency(r.total, "DA") : ""}</Text>)}
             </View>
             <View style={[styles.section, { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceHover }]}>
-              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Orders ({orders.length})</Text>
-              {orders.length === 0 ? <Text style={{ color: theme.colors.textTertiary, fontSize: 12 }}>No orders</Text> : orders.slice(0, 5).map((o: any) => <Text key={o.id} style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{o.id.slice(0, 8)} • {o.status} • {formatCurrency(o.total, "DA")}</Text>)}
+              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{t("customersPage.orders", "Orders")} ({orders.length})</Text>
+              {orders.length === 0 ? <Text style={{ color: theme.colors.textTertiary, fontSize: 12 }}>{t("customersPage.noOrders", "No orders")}</Text> : orders.slice(0, 5).map((o: any) => <Text key={o.id} style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{o.id.slice(0, 8)} • {t(`common.statuses.${String(o.status || "").toLowerCase()}`, String(o.status || "").replace(/_/g, " "))} • {formatCurrency(o.total, "DA")}</Text>)}
             </View>
-            <Button title="Close" variant="secondary" onPress={() => setSelected(null)} />
+            <Button title={t("customersPage.close", "Close")} variant="secondary" onPress={() => setSelected(null)} />
           </ScrollView>
         ) : null}
       </AppModal>

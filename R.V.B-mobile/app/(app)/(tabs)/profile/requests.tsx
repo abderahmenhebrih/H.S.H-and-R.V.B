@@ -9,11 +9,11 @@ import { useTheme } from "@/theme/useTheme";
 import { getWorkerRequests } from "@/services/worker.service";
 import { formatCurrency } from "@/utils/currency";
 import { formatDateTime, getCurrentLanguage } from "@/utils/date";
-import { isRTL } from "@/i18n";
+import { useIsRTL } from "@/i18n";
 
 export default function WorkerRequestsScreen() {
   const { theme } = useTheme();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
   const lang = getCurrentLanguage();
   const [requests, setRequests] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);

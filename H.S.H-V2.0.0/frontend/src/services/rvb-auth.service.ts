@@ -11,6 +11,8 @@ const AUTH_BASE = `${API_BASE}/api/rvb/auth`;
 // In-memory access token only — never persisted
 let memoryAccessToken: string | null = null;
 let pendingRefresh: Promise<{ accessToken: string; account: RvbSafeUser }> | null = null;
+let pendingRefreshEpoch: number | null = null;
+let authSessionEpoch = 0;
 
 const RVB_SESSION_HINT_KEY = "rvb_has_session";
 
@@ -91,6 +93,14 @@ function clearAccessToken() {
   memoryAccessToken = null;
 }
 
+function advanceAuthSessionEpoch() {
+  authSessionEpoch += 1;
+  // A refresh started under the previous session must never be shared with a
+  // new login, nor may its completion clear the new session's refresh promise.
+  pendingRefresh = null;
+  pendingRefreshEpoch = null;
+}
+
 async function handleResponse<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -105,7 +115,7 @@ async function handleResponse<T>(res: Response): Promise<T> {
 
 export type RvbSafeUser = RvbAccount & { mustChangePassword?: boolean };
 
-async function doRefreshRequest(): Promise<{ accessToken: string; account: RvbSafeUser }> {
+async function doRefreshRequest(requestEpoch: number): Promise<{ accessToken: string; account: RvbSafeUser }> {
   const res = await fetch(`${AUTH_BASE}/refresh`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -115,15 +125,22 @@ async function doRefreshRequest(): Promise<{ accessToken: string; account: RvbSa
   });
   const data = await handleResponse<{ success: boolean; accessToken: string; refreshToken?: string; account: RvbSafeUser }>(res);
   // Web ignores returned refreshToken (HttpOnly cookie is the source of truth)
-  if (data.accessToken) setAccessToken(data.accessToken);
+  if (requestEpoch === authSessionEpoch && data.accessToken) setAccessToken(data.accessToken);
   return { accessToken: data.accessToken, account: data.account };
 }
 
 function getRefreshPromise(): Promise<{ accessToken: string; account: RvbSafeUser }> {
-  if (!pendingRefresh) {
-    pendingRefresh = doRefreshRequest().finally(() => {
-      pendingRefresh = null;
+  if (!pendingRefresh || pendingRefreshEpoch !== authSessionEpoch) {
+    const requestEpoch = authSessionEpoch;
+    let refreshPromise: Promise<{ accessToken: string; account: RvbSafeUser }>;
+    refreshPromise = doRefreshRequest(requestEpoch).finally(() => {
+      if (pendingRefresh === refreshPromise) {
+        pendingRefresh = null;
+        pendingRefreshEpoch = null;
+      }
     });
+    pendingRefresh = refreshPromise;
+    pendingRefreshEpoch = requestEpoch;
   }
   return pendingRefresh;
 }
@@ -146,6 +163,7 @@ export const rvbAuthService = {
       credentials: "include",
     });
     const data = await handleResponse<{ success: boolean; accessToken: string; refreshToken?: string; account: RvbSafeUser; mustChangePassword?: boolean }>(res);
+    advanceAuthSessionEpoch();
     if (data.accessToken) setAccessToken(data.accessToken);
     // Intentionally ignore data.refreshToken — HttpOnly cookie holds it for web
     // Set non-sensitive hint that a session may exist (for silent refresh gating, not token content)
@@ -155,8 +173,10 @@ export const rvbAuthService = {
 
   async refresh(): Promise<{ accessToken: string; account: RvbSafeUser }> {
     // Gated refresh: do not attempt if no hint that a session may exist (prevents pointless 401 loop)
-    // Hint is non-sensitive local marker, not HttpOnly cookie content.
-    if (!getAccessToken() && !hasSessionHint()) {
+    // Hint is non-sensitive local marker, not HttpOnly cookie content. An
+    // explicit cookie restore already in flight is shared even before it can
+    // set the hint, so concurrent 401s still join the same request.
+    if (!getAccessToken() && !hasSessionHint() && !pendingRefresh) {
       throw Object.assign(new Error("RVB_NO_SESSION_HINT"), { code: "RVB_NO_SESSION_HINT", status: 401 });
     }
     const result = await getRefreshPromise();
@@ -190,6 +210,7 @@ export const rvbAuthService = {
 
   async logout(): Promise<void> {
     const accessToken = getAccessToken();
+    advanceAuthSessionEpoch();
     try {
       await fetch(`${AUTH_BASE}/logout`, {
         method: "POST",
@@ -323,17 +344,21 @@ export const rvbAuthService = {
   },
 
   async authFetch(input: RequestInfo, init?: RequestInit): Promise<Response> {
+    const requestEpoch = authSessionEpoch;
     const token = getAccessToken();
     const headers: any = { ...(init?.headers as any) };
     if (token) headers["Authorization"] = `Bearer ${token}`;
     const res = await fetch(input, { ...init, headers, credentials: "include" as any });
     if (res.status !== 401) return res;
+    if (requestEpoch !== authSessionEpoch) return res;
     // One retry with single shared refresh
     try {
-      const refreshed = await getRefreshPromise();
+      const refreshed = await rvbAuthService.refresh();
+      if (requestEpoch !== authSessionEpoch) return res;
       const retryHeaders: any = { ...(init?.headers as any), Authorization: `Bearer ${refreshed.accessToken}` };
       return fetch(input, { ...init, headers: retryHeaders, credentials: "include" as any });
     } catch (e) {
+      if (requestEpoch !== authSessionEpoch) return res;
       // PBS-BUG-030: the just-used access token was rejected with 401, so drop
       // the cached copy. But only terminal refresh failures (server positively
       // proved the session is dead) may destroy durable session state via
@@ -348,9 +373,9 @@ export const rvbAuthService = {
   },
 
   clearLocal() {
+    advanceAuthSessionEpoch();
     clearAccessToken();
     clearSessionHint();
-    pendingRefresh = null;
   },
 
   hasSessionHint() {

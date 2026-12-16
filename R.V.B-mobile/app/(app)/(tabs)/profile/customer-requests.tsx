@@ -8,7 +8,7 @@ import { getCustomerRequests, getConfig } from "@/services/customer.service";
 import type { CustomerRequest } from "@/types/customer";
 import { formatCurrency } from "@/utils/currency";
 import { formatDateTime, getCurrentLanguage } from "@/utils/date";
-import { isRTL } from "@/i18n";
+import { useIsRTL } from "@/i18n";
 
 export default function CustomerRequestsScreen(){
   const [requests, setRequests] = useState<CustomerRequest[]>([]);
@@ -17,7 +17,7 @@ export default function CustomerRequestsScreen(){
   const [error, setError] = useState<string|null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const lang = getCurrentLanguage();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
 
   const load = useCallback(async()=>{
     setError(null);

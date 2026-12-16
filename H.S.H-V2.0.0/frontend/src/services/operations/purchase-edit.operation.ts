@@ -27,7 +27,8 @@ export class PurchaseEditOperation {
       averageLossKg: number;
     };
   }) {
-    return runDatabaseTransaction(async () => {
+    const stockTransitions = new Map<string, { productName: string; previousQuantity: number; quantity: number }>();
+    const purchase = await runDatabaseTransaction(async () => {
       if (input.items.length === 0) {
         throw new Error("A purchase must contain at least one item.");
       }
@@ -139,8 +140,15 @@ export class PurchaseEditOperation {
           throw new Error(`Original product not found: ${item.productId}`);
         }
 
+        const quantity = product.quantity - item.quantity;
+        const previous = stockTransitions.get(item.productId);
+        stockTransitions.set(item.productId, {
+          productName: product.name,
+          previousQuantity: previous?.previousQuantity ?? product.quantity,
+          quantity,
+        });
         await productRepository.update(item.productId, {
-          quantity: product.quantity - item.quantity,
+          quantity,
           weightKg: product.weightKg - item.weightKg,
           updatedAt: now,
         } as any, { queueSync: false } as any);
@@ -154,8 +162,15 @@ export class PurchaseEditOperation {
           throw new Error(`Product not found: ${item.productId}`);
         }
 
+        const quantity = product.quantity + item.quantity;
+        const previous = stockTransitions.get(item.productId);
+        stockTransitions.set(item.productId, {
+          productName: product.name,
+          previousQuantity: previous?.previousQuantity ?? product.quantity,
+          quantity,
+        });
         await productRepository.update(item.productId, {
-          quantity: product.quantity + item.quantity,
+          quantity,
           weightKg: product.weightKg + item.weightKg,
           updatedAt: now,
         } as any, { queueSync: false } as any);
@@ -188,6 +203,13 @@ export class PurchaseEditOperation {
 
       return purchaseRepository.getById(input.purchaseId);
     });
+    try {
+      const { notifyInventory } = await import("../notification-engine");
+      for (const [productId, transition] of stockTransitions) {
+        await notifyInventory({ ...transition, productId, eventId: `purchase-edit:${input.purchaseId}:${Date.now()}` });
+      }
+    } catch {}
+    return purchase;
   }
 }
 

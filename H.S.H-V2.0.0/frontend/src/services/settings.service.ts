@@ -34,13 +34,18 @@ export class SettingsService extends BaseService {
     return settingsRepository.get();
   }
 
-  async save(settings: Settings): Promise<void> {
+  async save(settings: Settings): Promise<Settings> {
     await settingsRepository.save(settings);
-    // Single canonical funnel: every Dexie write publishes the SAME value
-    // to the shared live cache, the cross-tab mirror, and both event
-    // channels (persist-then-publish ordering, so cross-tab `storage`
-    // readers always find fresh canonical state).
-    publishSettings(settings);
+    // Publish the row that actually won the Dexie transaction. A concurrent
+    // settings save may have committed after this caller's write but before
+    // publication; never let this continuation republish its older snapshot.
+    const stored = await settingsRepository.get().catch((error) => {
+      console.warn("Failed to read canonical settings after save:", error);
+      return undefined;
+    });
+    const canonical = stored ? { ...DEFAULT_SETTINGS, ...stored, expenseTypes: stored.expenseTypes ?? [] } : settings;
+    publishSettings(canonical);
+    return canonical;
   }
 
   // Canonical loader used by EVERY shell/settings mount. Dexie-first;
@@ -69,8 +74,15 @@ export class SettingsService extends BaseService {
         ...rest,
         navigationStyle: nav ?? resolveNavigationStyle(undefined),
       };
-      await this.save(normalized);
-      return normalized;
+      let repaired = await settingsRepository.repairNavigationStyle(normalized.navigationStyle);
+      if (!repaired) {
+        repaired = await settingsRepository.get();
+      }
+      const canonical = repaired
+        ? { ...DEFAULT_SETTINGS, ...repaired, expenseTypes: repaired.expenseTypes ?? [] }
+        : normalized;
+      publishSettings(canonical);
+      return canonical;
     }
     // No canonical row: one-time legacy migration.
     const mirror = readMirroredNavigationStyle();
@@ -87,8 +99,16 @@ export class SettingsService extends BaseService {
       ...DEFAULT_SETTINGS,
       ...(legacy !== undefined ? { navigationStyle: legacy } : {}),
     };
-    await this.save(migrated);
-    return migrated;
+    // Defaults are an in-memory boot fallback, not a local mutation. Persisting
+    // them before the first pull creates an outbox intent that can mask server
+    // settings and race with the user's first language change. Re-read after the
+    // legacy lookup so a concurrent user save wins this mount as well.
+    const latest = await settingsRepository.get();
+    const canonical = latest
+      ? { ...DEFAULT_SETTINGS, ...latest, expenseTypes: latest.expenseTypes ?? [] }
+      : migrated;
+    adoptSettingsSilent(canonical);
+    return canonical;
   }
 
   // ONE canonical navigationStyle mutation path (see module chain above).

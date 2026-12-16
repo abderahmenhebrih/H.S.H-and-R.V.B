@@ -24,6 +24,7 @@ import {
   Wallet,
 } from "lucide-react";
 import type { Notification } from "../types/entities/notification";
+import { formatNumberForLanguage, resolveLanguage } from "./i18n";
 
 export type NotificationImportance = "normal" | "important";
 
@@ -202,6 +203,18 @@ export function notifLabel(key: NotifLabelKey, language: string): string {
   return entry.en;
 }
 
+/** Locale-grouped notification amount; presentation only, no financial rounding. */
+export function formatNotificationAmount(amount: number, currency: string, language: string): string {
+  const formatted = formatNumberForLanguage(amount, resolveLanguage(language), {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  if (currency === "€") return `${formatted} €`;
+  if (currency === "$") return `$${formatted}`;
+  if (currency === "DA") return `${formatted} DA`;
+  return `${formatted} ${currency}`;
+}
+
 /** Relative time for compact rows (popover). */
 export function formatRelativeTime(createdAt: number, language: string): string {
   const diff = Date.now() - createdAt;
@@ -276,6 +289,44 @@ const NOTIF_TITLES: Record<string, { en: string; fr: string; ar: string }> = {
   "sync.attention": { en: "Synchronization requires attention", fr: "La synchronisation nécessite une attention", ar: "المزامنة تتطلب انتباهًا" },
 };
 
+const RVB_LEGACY_TITLES: Record<string, { en: string; fr: string; ar: string }> = {
+  "New customer order": { en: "New customer order", fr: "Nouvelle commande client", ar: "طلب زبون جديد" },
+  "Order accepted": { en: "Order accepted", fr: "Commande acceptée", ar: "تم قبول الطلب" },
+  "Order rejected": { en: "Order rejected", fr: "Commande rejetée", ar: "تم رفض الطلب" },
+  "New customer shipment request": { en: "New customer shipment request", fr: "Nouvelle demande d'expédition client", ar: "طلب شحن جديد من الزبون" },
+  "Shipment request accepted": { en: "Shipment request accepted", fr: "Demande d'expédition acceptée", ar: "تم قبول طلب الشحن" },
+  "Shipment request rejected": { en: "Shipment request rejected", fr: "Demande d'expédition rejetée", ar: "تم رفض طلب الشحن" },
+  "New payment request": { en: "New payment request", fr: "Nouvelle demande de paiement", ar: "طلب دفع جديد" },
+  "New loan application": { en: "New loan application", fr: "Nouvelle demande de prêt", ar: "طلب قرض جديد" },
+  "New worker discrepancy": { en: "New worker discrepancy", fr: "Nouvel écart signalé par un travailleur", ar: "اختلاف جديد من العامل" },
+  "Request accepted": { en: "Request accepted", fr: "Demande acceptée", ar: "تم قبول الطلب" },
+  "Request rejected": { en: "Request rejected", fr: "Demande rejetée", ar: "تم رفض الطلب" },
+  "New supply request": { en: "New supply request", fr: "Nouvelle demande d'approvisionnement", ar: "طلب توريد جديد" },
+  "New supplier discrepancy": { en: "New supplier discrepancy", fr: "Nouvel écart signalé par un fournisseur", ar: "اختلاف جديد من المورد" },
+  "Supply request accepted": { en: "Supply request accepted", fr: "Demande d'approvisionnement acceptée", ar: "تم قبول طلب التوريد" },
+  "Supply request rejected": { en: "Supply request rejected", fr: "Demande d'approvisionnement rejetée", ar: "تم رفض طلب التوريد" },
+};
+
+const RVB_TITLE_TEMPLATES: Array<{ prefix: string; suffix?: string; en: string; fr: string; ar: string }> = [
+  { prefix: "New message from ", en: "New message from {name}", fr: "Nouveau message de {name}", ar: "رسالة جديدة من {name}" },
+  { prefix: "New message in ", en: "New message in {name}", fr: "Nouveau message dans {name}", ar: "رسالة جديدة في {name}" },
+  { prefix: "You were mentioned in ", en: "You were mentioned in {name}", fr: "Vous avez été mentionné dans {name}", ar: "تمت الإشارة إليك في {name}" },
+  { prefix: "Reminder: you were mentioned in ", en: "Reminder: you were mentioned in {name}", fr: "Rappel : vous avez été mentionné dans {name}", ar: "تذكير: تمت الإشارة إليك في {name}" },
+  { prefix: "Message sent in ", en: "Message sent in {name}", fr: "Message envoyé dans {name}", ar: "تم إرسال رسالة في {name}" },
+];
+
+function resolveRvbLegacyTitle(title: string, language: string): string | null {
+  const exact = RVB_LEGACY_TITLES[title];
+  if (exact) return language === "fr" ? exact.fr : language === "ar" ? exact.ar : exact.en;
+  for (const template of RVB_TITLE_TEMPLATES) {
+    if (!title.startsWith(template.prefix)) continue;
+    const name = title.slice(template.prefix.length);
+    const localized = language === "fr" ? template.fr : language === "ar" ? template.ar : template.en;
+    return localized.replace("{name}", name);
+  }
+  return null;
+}
+
 const NOTIF_MESSAGES: Record<string, { en: string; fr: string; ar: string }> = {
   "customer_order.submittedBody": { en: "{customerName} submitted a new order.", fr: "{customerName} a soumis une nouvelle commande.", ar: "{customerName} قدّم طلبًا جديدًا." },
   "payment.recordedBody": { en: "{amount} · {entity}", fr: "{amount} · {entity}", ar: "{amount} · {entity}" },
@@ -311,7 +362,7 @@ function pickTableText(table: Record<string, { en: string; fr: string; ar: strin
 /** Viewer-language title: keyed lookup first, stored legacy text as fallback. */
 export function resolveNotificationTitle(n: { title: string; titleKey?: string; titleParams?: Record<string, string | number> }, language: string): string {
   const t = pickTableText(NOTIF_TITLES, n.titleKey, language);
-  if (t === null) return n.title;
+  if (t === null) return resolveRvbLegacyTitle(n.title, language) ?? n.title;
   return fillTemplate(t, n.titleParams);
 }
 

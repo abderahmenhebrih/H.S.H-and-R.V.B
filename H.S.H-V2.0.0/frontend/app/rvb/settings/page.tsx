@@ -55,6 +55,8 @@ const TR: Record<Language, any> = {
       tag: "Tag",
       role: "Role",
       status: "Status",
+      statusValues: { active: "Active", disabled: "Disabled", archived: "Archived", other: "Unknown" },
+      roleValues: { manager: "Manager", supervisor: "Supervisor", worker: "Worker", supplier: "Supplier", customer: "Customer", other: "Unknown" },
       linked: "Linked entity",
       notLinked: "Not linked",
       changePhoto: "Change Photo",
@@ -129,6 +131,8 @@ const TR: Record<Language, any> = {
       tag: "Tag",
       role: "Rôle",
       status: "Statut",
+      statusValues: { active: "Actif", disabled: "Désactivé", archived: "Archivé", other: "Inconnu" },
+      roleValues: { manager: "Manager", supervisor: "Superviseur", worker: "Ouvrier", supplier: "Fournisseur", customer: "Client", other: "Inconnu" },
       linked: "Entité liée",
       notLinked: "Non lié",
       changePhoto: "Changer photo",
@@ -203,6 +207,8 @@ const TR: Record<Language, any> = {
       tag: "الوسم",
       role: "الدور",
       status: "الحالة",
+      statusValues: { active: "نشط", disabled: "معطل", archived: "مؤرشف", other: "غير معروف" },
+      roleValues: { manager: "مدير", supervisor: "مشرف", worker: "عامل", supplier: "مورد", customer: "عميل", other: "غير معروف" },
       linked: "الكيان المرتبط",
       notLinked: "غير مرتبط",
       changePhoto: "تغيير الصورة",
@@ -492,10 +498,8 @@ function SettingsInner() {
   };
 
   const roleLabel = (role?: string) => {
-    const map: any = t.account && (TR as any).en.account ? null : null;
-    // Use TR role labels via appearance? simple capitalize
-    if (!role) return "—";
-    return role.charAt(0).toUpperCase() + role.slice(1);
+    if (!role) return t.account.roleValues.other;
+    return (t.account.roleValues as Record<string, string>)[role.toLowerCase()] ?? t.account.roleValues.other;
   };
 
   const navItems: Array<{ id: typeof active; label: string; icon: any }> = [
@@ -646,7 +650,7 @@ function SettingsInner() {
                   <div className={styles.infoGrid}>
                     <div><small>{t.account.tag}</small><strong dir="ltr">@{user?.tag}</strong><small style={{ color: "var(--subtle)" }}>{t.account.permanent}</small></div>
                     <div><small>{t.account.role}</small><strong>{roleLabel(user?.role)}</strong></div>
-                    <div><small>{t.account.status}</small><strong>{user?.status}</strong></div>
+                    <div><small>{t.account.status}</small><strong>{(t.account.statusValues as Record<string, string>)[String(user?.status ?? "")] ?? t.account.statusValues.other}</strong></div>
                     <div><small>{t.account.linked}</small><strong>{user?.linkedEntityType ? `${user.linkedEntityType} ${String(user.linkedEntityId).slice(0, 8)}` : t.account.notLinked}</strong></div>
                   </div>
                 </div>

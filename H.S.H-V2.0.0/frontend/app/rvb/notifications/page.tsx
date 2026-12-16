@@ -12,6 +12,8 @@ import { DEFAULT_SETTINGS } from "../../../src/lib/settings";
 import type { Settings, Language } from "../../../src/types/settings/settings";
 import { rvbNotificationService } from "../../../src/services/rvb-notification.service";
 import { rvbActivityService } from "../../../src/services/rvb-activity.service";
+import { resolveNotificationTitle } from "../../../src/lib/notification-presentation";
+import { rvbActivityLabel } from "../../../src/lib/rvb-labels";
 import { connectChatSocket, getChatSocket } from "../../../src/services/chat-socket.service";
 import StyledSelect from "../../../src/components/common/StyledSelect";
 import { Search, CheckCheck, Archive, ArchiveRestore, Trash2, MoreHorizontal, Bell, Activity as ActivityIcon, Eye, Undo2, Inbox, Filter, Calendar, AlertTriangle, MessageSquare, FileText, ShoppingCart, Users, Truck, ShieldCheck, Settings as SettingsIcon } from "lucide-react";
@@ -548,7 +550,7 @@ function NotificationsInner() {
                             </div>
                             <div className={styles.cardMain}>
                               <div className={styles.cardHeader}>
-                                <strong className={`${styles.cardTitle} ${isUnread ? styles.cardTitleUnread : ""}`}>{n.title}</strong>
+                                <strong className={`${styles.cardTitle} ${isUnread ? styles.cardTitleUnread : ""}`}>{resolveNotificationTitle(n, lang)}</strong>
                                 <span className={priorityClass(prio)}>{prio === "urgent" ? t.urgent : prio === "high" ? t.high : t.normal}</span>
                               </div>
                               <div className={styles.cardMessage}>{n.message}</div>
@@ -621,7 +623,7 @@ function NotificationsInner() {
                       <div key={a.id} className={styles.timelineItem}>
                         <span className={styles.timelineDot} aria-hidden="true" />
                         <div className={styles.timelineContent}>
-                          <strong className={styles.timelineTitle}>{a.title || a.action}</strong>
+                          <strong className={styles.timelineTitle}>{rvbActivityLabel(a.action, lang)}</strong>
                           {a.details && <span className={styles.timelineDesc}>{a.details}</span>}
                           <span className={styles.timelineMeta}>
                             {a.actorTag && <span>@{a.actorTag} · {a.actorRole}</span>}

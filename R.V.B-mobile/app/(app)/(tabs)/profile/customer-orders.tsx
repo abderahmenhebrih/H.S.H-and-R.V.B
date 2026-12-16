@@ -11,7 +11,7 @@ import { getOrders, editOrder, cancelOrder, getCatalogForCustomer, getConfig } f
 import type { CustomerOrder, CatalogProduct } from "@/types/customer";
 import { formatCurrency } from "@/utils/currency";
 import { formatDateTime, getCurrentLanguage } from "@/utils/date";
-import { isRTL } from "@/i18n";
+import { useIsRTL } from "@/i18n";
 
 type EditItem = { productId: string; quantity: string; weightKg: string };
 
@@ -32,7 +32,7 @@ export default function CustomerOrdersScreen() {
   const [editItems, setEditItems] = useState<EditItem[]>([]);
   const [showPickerFor, setShowPickerFor] = useState<number | null>(null);
   const lang = getCurrentLanguage();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
 
   const load = useCallback(async () => {
     setError(null);

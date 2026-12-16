@@ -59,7 +59,7 @@ function GenericProfile() {
         store.getState().setAccount(res.account as any);
       }
     } catch (e: any) {
-      setError(e?.message || "Failed to load profile");
+      setError(t("profile.loadFailed", "Failed to load profile"));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -76,24 +76,33 @@ function GenericProfile() {
     refreshProfile();
   };
 
-  if (loading) return <Loading message="Loading profile..." />;
+  if (loading) return <Loading message={t("profile.loadingProfile", "Loading profile...")} />;
   const displayAccount = portal?.account || account;
+  const displayRole = displayAccount?.role
+    ? t(`roles.${displayAccount.role}`, displayAccount.role)
+    : t("common.statuses.unknown", "Unknown");
+  const displayStatus = displayAccount?.status
+    ? t(`common.statuses.${String(displayAccount.status).toLowerCase()}`, displayAccount.status)
+    : t("common.statuses.unknown", "Unknown");
+  const onboardingStatus = displayAccount?.onboardingStatus
+    ? t(`common.statuses.${String(displayAccount.onboardingStatus).toLowerCase()}`, displayAccount.onboardingStatus)
+    : "-";
   return (
     <Screen padded={false}>
       <ScrollView contentContainerStyle={styles.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
         <View style={[styles.identityCard, rtl && { flexDirection: "row-reverse" }]}>
-          <Avatar uri={displayAccount?.profilePicture || null} name={displayAccount?.displayName || "User"} size={56} />
+          <Avatar uri={displayAccount?.profilePicture || null} name={displayAccount?.displayName || t("profile.user", "User")} size={56} />
           <View style={[styles.identityInfo, rtl && { alignItems: "flex-end", marginLeft: 0, marginRight: 12 }]}>
             <Text style={[styles.identityName, rtl && { textAlign: "right" }]}>{displayAccount?.displayName}</Text>
             <Text style={[styles.identityTag, rtl && { textAlign: "right" }]}>@{displayAccount?.tag}</Text>
-            <Text style={[styles.identityRole, rtl && { textAlign: "right" }]}>{displayAccount?.role} • {displayAccount?.status}</Text>
-            {displayAccount?.onboardingStatus === "pending" ? <Text style={styles.pending}>Onboarding pending</Text> : null}
+            <Text style={[styles.identityRole, rtl && { textAlign: "right" }]}>{displayRole} • {displayStatus}</Text>
+            {displayAccount?.onboardingStatus === "pending" ? <Text style={styles.pending}>{t("profile.pendingOnboarding", "Onboarding pending")}</Text> : null}
           </View>
           <NotificationBell />
         </View>
         {error ? (
           <View style={styles.section}>
-            <ErrorState title="Could not load profile" message={error} onRetry={fetchPortal} />
+            <ErrorState title={t("profile.couldNotLoad", "Could not load profile")} message={error} onRetry={fetchPortal} />
           </View>
         ) : null}
         <View style={styles.section}>
@@ -102,10 +111,10 @@ function GenericProfile() {
             <Row label={t("profile.id", "ID")} value={displayAccount?.id || "-"} />
             <Row label={t("profile.tag", "Tag")} value={`@${displayAccount?.tag}`} />
             <Row label={t("profile.displayName", "Display name")} value={displayAccount?.displayName || "-"} />
-            <Row label={t("profile.role", "Role")} value={displayAccount?.role || "-"} />
-            <Row label={t("profile.status", "Status")} value={displayAccount?.status || "-"} />
-            <Row label={t("profile.onboarding", "Onboarding")} value={displayAccount?.onboardingStatus || "-"} />
-            {displayAccount?.linkedEntityType ? <Row label={t("profile.linkedEntity", "Linked entity")} value={`${displayAccount.linkedEntityType} ${displayAccount.linkedEntityId || ""}`.trim()} /> : null}
+            <Row label={t("profile.role", "Role")} value={displayRole} />
+            <Row label={t("profile.status", "Status")} value={displayStatus} />
+            <Row label={t("profile.onboarding", "Onboarding")} value={onboardingStatus} />
+            {displayAccount?.linkedEntityType ? <Row label={t("profile.linkedEntity", "Linked entity")} value={`${t(`roles.${displayAccount.linkedEntityType}`, displayAccount.linkedEntityType)} ${displayAccount.linkedEntityId || ""}`.trim()} /> : null}
           </View>
         </View>
         <View style={styles.section}>
@@ -113,20 +122,20 @@ function GenericProfile() {
           <View style={styles.card}>
             {portal?.entity ? (
               <View style={{ alignItems: "center", gap: 8 }}>
-                <Avatar uri={displayAccount?.profilePicture || null} name={displayAccount?.displayName || "User"} size={56} />
+                <Avatar uri={displayAccount?.profilePicture || null} name={displayAccount?.displayName || t("profile.user", "User")} size={56} />
                 <Text style={styles.name}>{displayAccount?.displayName}</Text>
                 <Text style={styles.tag}>@{displayAccount?.tag}</Text>
-                <Text style={styles.role}>{displayAccount?.role} • {displayAccount?.status}</Text>
+                <Text style={styles.role}>{displayRole} • {displayStatus}</Text>
               </View>
             ) : (
-              <Text style={styles.hint}>No linked entity or not available for your role.</Text>
+              <Text style={styles.hint}>{t("profile.noLinkedEntityDetail", "No linked entity or not available for your role.")}</Text>
             )}
           </View>
         </View>
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Management</Text>
+          <Text style={styles.sectionTitle}>{t("profile.management", "Management")}</Text>
           <View style={styles.card}>
-            <Text style={styles.hint}>Profile + Management is the default landing for worker/supplier/customer. Full management features arrive in next phases. Backend enforces role checks.</Text>
+            <Text style={styles.hint}>{t("profile.managementHint", "Profile and management features depend on your account role. Backend permissions apply.")}</Text>
           </View>
         </View>
       </ScrollView>

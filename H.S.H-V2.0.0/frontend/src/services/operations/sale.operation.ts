@@ -12,6 +12,7 @@ export class SaleOperation {
     items: Parameters<typeof saleService.create>[0]["items"];
     total: number;
   }) {
+    const stockTransitions = new Map<string, { productName: string; previousQuantity: number; quantity: number }>();
     const sale = await runDatabaseTransaction(async () => {
       const customer = await db.customers.get(input.customerId);
 
@@ -80,8 +81,15 @@ export class SaleOperation {
           );
         }
 
+        const quantity = product.quantity - item.quantity;
+        const previous = stockTransitions.get(item.productId);
+        stockTransitions.set(item.productId, {
+          productName: product.name,
+          previousQuantity: previous?.previousQuantity ?? product.quantity,
+          quantity,
+        });
         await productRepository.update(item.productId, {
-          quantity: product.quantity - item.quantity,
+          quantity,
           weightKg: product.weightKg - item.weightKg,
         } as any, { queueSync: false } as any);
       }
@@ -110,6 +118,12 @@ export class SaleOperation {
     } catch {
       // Notification failure must not rollback already-committed financial transaction
     }
+    try {
+      const { notifyInventory } = await import("../notification-engine");
+      for (const [productId, transition] of stockTransitions) {
+        await notifyInventory({ ...transition, productId, eventId: (sale as any).id });
+      }
+    } catch {}
 
     return sale;
   }

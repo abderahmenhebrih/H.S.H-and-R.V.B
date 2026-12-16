@@ -6,7 +6,8 @@ import { runDatabaseTransaction } from "./database-transaction";
 
 export class SaleReversalOperation {
   async delete(saleId: string) {
-    return runDatabaseTransaction(async () => {
+    const stockTransitions = new Map<string, { productName: string; previousQuantity: number; quantity: number }>();
+    const result = await runDatabaseTransaction(async () => {
       const sale = await saleRepository.getById(saleId);
 
       if (!sale) {
@@ -42,8 +43,15 @@ export class SaleReversalOperation {
           throw new Error(`Product not found: ${item.productId}`);
         }
 
+        const quantity = product.quantity + item.quantity;
+        const previous = stockTransitions.get(item.productId);
+        stockTransitions.set(item.productId, {
+          productName: product.name,
+          previousQuantity: previous?.previousQuantity ?? product.quantity,
+          quantity,
+        });
         await productRepository.update(item.productId, {
-          quantity: product.quantity + item.quantity,
+          quantity,
           weightKg: product.weightKg + item.weightKg,
           updatedAt: now,
         } as any, { queueSync: false } as any);
@@ -56,6 +64,13 @@ export class SaleReversalOperation {
 
       await saleRepository.delete(saleId);
     });
+    try {
+      const { notifyInventory } = await import("../notification-engine");
+      for (const [productId, transition] of stockTransitions) {
+        await notifyInventory({ ...transition, productId, eventId: `sale-reversal:${saleId}` });
+      }
+    } catch {}
+    return result;
   }
 }
 

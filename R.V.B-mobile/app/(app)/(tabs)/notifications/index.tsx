@@ -6,11 +6,11 @@ import { ErrorState } from "@/components/common/ErrorState";
 import { Empty } from "@/components/common/Empty";
 import { SearchField } from "@/components/common/SearchField";
 import { useTheme } from "@/theme/useTheme";
-import { getNotifications, markRead, archiveNotification, getUnreadCount, bulkUpdate } from "@/services/notification.service";
+import { getNotifications, markRead, archiveNotification, bulkUpdate } from "@/services/notification.service";
 import { getSocket } from "@/services/socket";
 import { router } from "expo-router";
-import { formatDateTime, getCurrentLanguage } from "@/utils/date";
-import { isRTL } from "@/i18n";
+import { formatDateTime } from "@/utils/date";
+import { useLanguage } from "@/i18n";
 import { useAuthStore } from "@/stores/auth-store";
 
 function resolveNotificationRoute(n: any, role: string): string | null {
@@ -35,10 +35,44 @@ function resolveNotificationRoute(n: any, role: string): string | null {
   return null;
 }
 
+const notificationTitleKeys: Record<string, string> = {
+  "New customer order": "newCustomerOrder",
+  "Order accepted": "orderAccepted",
+  "Order rejected": "orderRejected",
+  "New customer shipment request": "newCustomerShipment",
+  "Shipment request accepted": "shipmentAccepted",
+  "Shipment request rejected": "shipmentRejected",
+  "New payment request": "newPaymentRequest",
+  "New loan application": "newLoanApplication",
+  "New worker discrepancy": "newWorkerDiscrepancy",
+  "Request accepted": "requestAccepted",
+  "Request rejected": "requestRejected",
+  "New supply request": "newSupplyRequest",
+  "New supplier discrepancy": "newSupplierDiscrepancy",
+};
+
+function localizeNotificationTitle(n: any, translate: (key: string, fallback?: string) => string): string {
+  const raw = String(n?.title || "");
+  const exact = notificationTitleKeys[raw];
+  if (exact) return translate(`notifications.titles.${exact}`, raw);
+  const dynamic: Array<[string, string]> = [
+    ["New message from ", "newMessageFrom"],
+    ["New message in ", "newMessageIn"],
+    ["You were mentioned in ", "mentionedIn"],
+    ["Reminder: you were mentioned in ", "reminderMentionedIn"],
+    ["Message sent in ", "messageSentIn"],
+  ];
+  for (const [prefix, key] of dynamic) {
+    if (raw.startsWith(prefix)) {
+      return translate(`notifications.titles.${key}`, raw).replace("{name}", raw.slice(prefix.length));
+    }
+  }
+  return raw || translate("notifications.notification");
+}
+
 export default function NotificationsScreen() {
   const { theme } = useTheme();
-  const rtl = isRTL();
-  const lang = getCurrentLanguage();
+  const { lang, t, isRTL: rtl } = useLanguage();
   const role = useAuthStore((s) => s.account?.role) || "worker";
   const [notifications, setNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,8 +89,8 @@ export default function NotificationsScreen() {
       const res = await getNotifications({ status: filter === "all" ? undefined : filter, search: search.trim() || undefined, limit: 50 });
       const list = res.notifications || res.data || [];
       setNotifications(Array.isArray(list) ? list : []);
-    } catch (e: any) {
-      setError(e?.message || "Failed to load notifications");
+    } catch {
+      setError("notifications.loadFailed");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -100,8 +134,8 @@ export default function NotificationsScreen() {
       setSelectMode(false);
       setSelectedIds(new Set());
       load();
-    } catch (e: any) {
-      Alert.alert("Failed", e?.message || "Bulk failed");
+    } catch {
+      Alert.alert(t("notifications.notification"), t("notifications.bulkFailed"));
     }
   };
 
@@ -121,46 +155,46 @@ export default function NotificationsScreen() {
     if (route) router.push(route as any);
   };
 
-  if (loading) return <Loading message="Loading notifications..." />;
-  if (error && notifications.length === 0) return <ErrorState title="Could not load notifications" message={error} onRetry={load} />;
+  if (loading) return <Loading message={t("notifications.loading")} />;
+  if (error && notifications.length === 0) return <ErrorState title={t("notifications.loadFailed")} message={t(error)} onRetry={load} />;
 
   return (
     <Screen padded={false}>
       <View style={{ padding: 16, backgroundColor: theme.colors.background }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           <View>
-            <Text style={[styles.title, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>Notifications</Text>
-            <Text style={[styles.subtitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Real-time • tap to open</Text>
+            <Text style={[styles.title, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{t("notifications.title")}</Text>
+            <Text style={[styles.subtitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("notifications.subtitle")}</Text>
           </View>
           <Pressable testID="notification-select-toggle" accessibilityRole="button" onPress={() => setSelectMode((s) => !s)} style={[styles.selectBtn, { borderColor: theme.colors.border, backgroundColor: selectMode ? theme.colors.primarySoft : theme.colors.surface }]}>
-            <Text style={[styles.selectText, { color: selectMode ? theme.colors.primary : theme.colors.textSecondary }]}>{selectMode ? "Done" : "Select"}</Text>
+            <Text style={[styles.selectText, { color: selectMode ? theme.colors.primary : theme.colors.textSecondary }]}>{selectMode ? t("notifications.done") : t("notifications.select")}</Text>
           </Pressable>
         </View>
         {selectMode && selectedIds.size > 0 ? (
           <View style={{ flexDirection: "row", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
             <Pressable testID="notification-bulk-read" accessibilityRole="button" onPress={() => handleBulk("read")} style={[styles.bulkBtn, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
-              <Text style={[styles.bulkText, { color: theme.colors.text }]}>Mark Read</Text>
+              <Text style={[styles.bulkText, { color: theme.colors.text }]}>{t("notifications.markRead")}</Text>
             </Pressable>
             <Pressable testID="notification-bulk-unread" accessibilityRole="button" onPress={() => handleBulk("unread")} style={[styles.bulkBtn, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
-              <Text style={[styles.bulkText, { color: theme.colors.text }]}>Mark Unread</Text>
+              <Text style={[styles.bulkText, { color: theme.colors.text }]}>{t("notifications.markUnread")}</Text>
             </Pressable>
             <Pressable testID="notification-bulk-archive" accessibilityRole="button" onPress={() => handleBulk("archive")} style={[styles.bulkBtn, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
-              <Text style={[styles.bulkText, { color: theme.colors.text }]}>Archive</Text>
+              <Text style={[styles.bulkText, { color: theme.colors.text }]}>{t("notifications.archive")}</Text>
             </Pressable>
             <Pressable testID="notification-bulk-restore" accessibilityRole="button" onPress={() => handleBulk("restore")} style={[styles.bulkBtn, { borderColor: theme.colors.border, backgroundColor: theme.colors.surface }]}>
-              <Text style={[styles.bulkText, { color: theme.colors.text }]}>Restore</Text>
+              <Text style={[styles.bulkText, { color: theme.colors.text }]}>{t("notifications.restore")}</Text>
             </Pressable>
           </View>
         ) : null}
         <View style={{ flexDirection: "row", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
           {["all", "unread", "archived"].map((f) => (
             <Pressable key={f} onPress={() => setFilter(f)} style={[styles.chip, { borderColor: filter === f ? theme.colors.primary : theme.colors.border, backgroundColor: filter === f ? theme.colors.primarySoft : theme.colors.surface }]}>
-              <Text style={[styles.chipText, { color: filter === f ? theme.colors.primary : theme.colors.textSecondary }]}>{f}</Text>
+              <Text style={[styles.chipText, { color: filter === f ? theme.colors.primary : theme.colors.textSecondary }]}>{t(`notifications.${f}`)}</Text>
             </Pressable>
           ))}
         </View>
         <View style={{ marginTop: 12 }}>
-          <SearchField value={search} onChangeText={setSearch} placeholder="Search notifications" />
+          <SearchField value={search} onChangeText={setSearch} placeholder={t("notifications.search")} />
         </View>
       </View>
       <FlatList
@@ -168,7 +202,7 @@ export default function NotificationsScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ padding: 16, paddingTop: 0 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
-        ListEmptyComponent={<Empty title="No notifications" message="Notifications will appear here in real time." />}
+        ListEmptyComponent={<Empty title={t("notifications.emptyTitle")} message={t("notifications.emptyBody")} />}
         renderItem={({ item }) => {
           const unread = !item.readAt && !item.read;
           const selected = selectedIds.has(item.id);
@@ -190,19 +224,19 @@ export default function NotificationsScreen() {
                 ) : null}
                 <View style={{ flex: 1 }}>
                   <View style={[styles.row, rtl && { flexDirection: "row-reverse" }, { justifyContent: "space-between", alignItems: "center" }]}>
-                    <Text style={[styles.cat, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{item.category || item.type || "general"}</Text>
+                    <Text style={[styles.cat, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t(`notifications.categories.${item.category || item.type || "system"}`, t("notifications.notification"))}</Text>
                     <Text style={[styles.time, { color: theme.colors.textTertiary }, rtl && { textAlign: "right" }]}>{formatDateTime(item.createdAt || item.date, lang)}</Text>
                   </View>
                   <Text style={[styles.notifTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]} numberOfLines={1}>
-                    {item.title || "Notification"}
+                    {localizeNotificationTitle(item, t)}
                   </Text>
                   <Text style={[styles.body, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]} numberOfLines={2}>
                     {item.message || item.body || ""}
                   </Text>
-                  {item.priority ? <Text style={[styles.priority, { color: theme.colors.warning }, rtl && { textAlign: "right" }]}>{item.priority}</Text> : null}
+                  {item.priority ? <Text style={[styles.priority, { color: theme.colors.warning }, rtl && { textAlign: "right" }]}>{t(`notifications.priorities.${item.priority}`, t("notifications.notification"))}</Text> : null}
                   {!unread && !selectMode ? (
                     <Pressable onPress={() => archiveNotification(item.id, true).then(load).catch(() => {})} style={{ marginTop: 6 }}>
-                      <Text style={{ color: theme.colors.textTertiary, fontSize: 11, textAlign: rtl ? "right" : "left" }}>Archive</Text>
+                      <Text style={{ color: theme.colors.textTertiary, fontSize: 11, textAlign: rtl ? "right" : "left" }}>{t("notifications.archive")}</Text>
                     </Pressable>
                   ) : null}
                 </View>

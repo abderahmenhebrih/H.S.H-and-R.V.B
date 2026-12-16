@@ -19,7 +19,8 @@ export class SaleEditOperation {
     }[];
     total: number;
   }) {
-    return runDatabaseTransaction(async () => {
+    const stockTransitions = new Map<string, { productName: string; previousQuantity: number; quantity: number }>();
+    const sale = await runDatabaseTransaction(async () => {
       if (input.items.length === 0) {
         throw new Error("A sale must contain at least one item.");
       }
@@ -143,8 +144,15 @@ export class SaleEditOperation {
           throw new Error(`Original product not found: ${item.productId}`);
         }
 
+        const quantity = product.quantity + item.quantity;
+        const previous = stockTransitions.get(item.productId);
+        stockTransitions.set(item.productId, {
+          productName: product.name,
+          previousQuantity: previous?.previousQuantity ?? product.quantity,
+          quantity,
+        });
         await productRepository.update(item.productId, {
-          quantity: product.quantity + item.quantity,
+          quantity,
           weightKg: product.weightKg + item.weightKg,
           updatedAt: now,
         } as any, { queueSync: false } as any);
@@ -170,8 +178,15 @@ export class SaleEditOperation {
           );
         }
 
+        const quantity = product.quantity - item.quantity;
+        const previous = stockTransitions.get(item.productId);
+        stockTransitions.set(item.productId, {
+          productName: product.name,
+          previousQuantity: previous?.previousQuantity ?? product.quantity,
+          quantity,
+        });
         await productRepository.update(item.productId, {
-          quantity: product.quantity - item.quantity,
+          quantity,
           weightKg: product.weightKg - item.weightKg,
           updatedAt: now,
         } as any, { queueSync: false } as any);
@@ -207,6 +222,13 @@ export class SaleEditOperation {
 
       return saleRepository.getById(input.saleId);
     });
+    try {
+      const { notifyInventory } = await import("../notification-engine");
+      for (const [productId, transition] of stockTransitions) {
+        await notifyInventory({ ...transition, productId, eventId: `sale-edit:${input.saleId}:${Date.now()}` });
+      }
+    } catch {}
+    return sale;
   }
 }
 

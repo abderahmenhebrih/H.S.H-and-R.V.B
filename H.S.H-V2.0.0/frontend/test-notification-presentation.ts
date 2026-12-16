@@ -1,6 +1,8 @@
 import type { Notification } from "./src/types/entities/notification";
+import { formatCurrency } from "./src/lib/settings";
 import {
   formatRelativeTime,
+  formatNotificationAmount,
   getImportantCount,
   getNotificationAction,
   getNotificationIcon,
@@ -11,6 +13,7 @@ import {
   groupNotificationsByDay,
   isCriticalAlert,
   notifLabel,
+  resolveNotificationMessage,
   visibleNotifications,
 } from "./src/lib/notification-presentation";
 
@@ -121,6 +124,18 @@ async function main() {
   // Relative time sanity.
   eq(formatRelativeTime(Date.now() - 10000, "en"), "Just now", "relative now");
   assert(formatRelativeTime(Date.now() - 3600000, "en").includes("h"), "relative hour");
+  assert(formatNotificationAmount(12345.6, "DA", "en").includes(","), "notification amount en grouping");
+  assert(formatNotificationAmount(12345.6, "DA", "fr").includes(",60"), "notification amount fr decimal separator");
+  const groupedMessage = resolveNotificationMessage(
+    notif({ message: "", messageKey: "payment.recordedBody", messageParams: { amount: 12345.6, currency: "DA", entity: "Client" } }),
+    "fr",
+    (amount, currency) => formatNotificationAmount(amount, currency, "fr"),
+  );
+  assert(groupedMessage.includes(",60") && groupedMessage.includes("DA"), "notification message formats raw amount by locale");
+  assert(formatCurrency(12345.6, "DA", "en").includes(","), "currency formatting groups English amounts");
+  assert(formatCurrency(12345.6, "DA", "fr").includes(",60"), "currency formatting uses French decimal separator");
+  const arabicCurrency = formatCurrency(12345.6, "DA", "ar");
+  assert(/\d/.test(arabicCurrency) && !/[٠-٩]/.test(arabicCurrency), "currency formatting forces Latin Arabic digits");
 
   console.log("Notification presentation test passed.");
 }

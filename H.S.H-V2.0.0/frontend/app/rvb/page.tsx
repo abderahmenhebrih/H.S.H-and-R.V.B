@@ -12,7 +12,7 @@ import RvbQuickAction from "../../src/components/rvb/dashboard/RvbQuickAction";
 import RvbSystemStatus from "../../src/components/rvb/dashboard/RvbSystemStatus";
 import styles from "./page.module.css";
 import { rvbUiPreferencesService, RVB_UI_PREFERENCES_EVENT } from "@/src/services/rvb-ui-preferences.service";
-import { DEFAULT_SETTINGS, formatCurrency } from "../../src/lib/settings";
+import { DEFAULT_SETTINGS, formatCurrency as formatCurrencyBase } from "../../src/lib/settings";
 import type { Settings, Language } from "../../src/types/settings/settings";
 import { UsersRound, Inbox, ShoppingCart, MessagesSquare, Users, Truck, UserRound, ShieldCheck, Search, Wallet, FileText, Plus, Eye, X, Download, Briefcase, Phone, Calendar, CreditCard, Package } from "lucide-react";
 import { ShieldCheck as ShieldCheckIcon } from "lucide-react";
@@ -26,6 +26,7 @@ import { customerRequestService } from "../../src/services/customer-request.serv
 import { customerOrderService } from "../../src/services/customer-order.service";
 import { rvbCustomerService } from "../../src/services/rvb-customer.service";
 import { localizeError } from "../../src/lib/i18n";
+import { rvbActivityLabel, rvbLabel } from "../../src/lib/rvb-labels";
 
 const TRANSLATIONS = {
   en: {
@@ -455,6 +456,7 @@ function initials(name: string) {
 
 function WorkerPortal({ settings }: { settings: Settings }) {
   const lang = (settings.language as Language) || "en";
+  const formatCurrency = (amount: number, currency: any, language: Language = lang) => formatCurrencyBase(amount, currency, language);
   const t = (TRANSLATIONS as any)[lang]?.portal ?? (TRANSLATIONS as any).en.portal;
   const isRtl = lang === "ar";
   const [worker, setWorker] = useState<any>(null);
@@ -534,7 +536,7 @@ function WorkerPortal({ settings }: { settings: Settings }) {
           <div><small style={{ color: "var(--muted)", fontSize: 11, fontWeight: 700, textTransform: "uppercase" }}>{t.salary}</small><div style={{ fontSize: 14, fontWeight: 800 }}>{formatCurrency(Number(worker.monthlySalary||0), currency)}</div></div>
           <div><small style={{ color: "var(--muted)", fontSize: 11, fontWeight: 700, textTransform: "uppercase" }}>{t.balance}</small><div style={{ fontSize: 14, fontWeight: 800, color: Number(worker.balance)>0 ? "#3A7D52" : "var(--muted)" }}>{formatCurrency(Number(worker.balance||0), currency)}</div></div>
           <div><small style={{ color: "var(--muted)", fontSize: 11, fontWeight: 700, textTransform: "uppercase" }}>{t.employment}</small><div style={{ fontSize: 12 }}>{formatDate(worker.employmentDate, lang)}</div></div>
-          <div><small style={{ color: "var(--muted)", fontSize: 11, fontWeight: 700, textTransform: "uppercase" }}>{t.statusLabel}</small><div style={{ fontSize: 12, fontWeight: 700 }}>{worker.status}</div></div>
+           <div><small style={{ color: "var(--muted)", fontSize: 11, fontWeight: 700, textTransform: "uppercase" }}>{t.statusLabel}</small><div style={{ fontSize: 12, fontWeight: 700 }}>{rvbLabel(worker.status, lang)}</div></div>
         </div>
       </div>
 
@@ -544,7 +546,7 @@ function WorkerPortal({ settings }: { settings: Settings }) {
           <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 320, overflowY: "auto" }}>
             {financial.slice(0, 30).map((ev:any)=>(
               <div key={ev.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--panel-hover)", fontSize: 12 }}>
-                <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span style={{ fontWeight: 700 }}>{ev.type} · {formatCurrency(ev.amount, currency)} <small style={{ color: "var(--muted)" }}>{formatDate(ev.createdAt, lang)}</small></span>{ev.note && <small style={{ color: "var(--subtle)" }}>{ev.note}</small>}</span>
+                 <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span style={{ fontWeight: 700 }}>{rvbLabel(ev.type, lang)} · {formatCurrency(ev.amount, currency, lang)} <small style={{ color: "var(--muted)" }}>{formatDate(ev.createdAt, lang)}</small></span>{ev.note && <small style={{ color: "var(--subtle)" }}>{ev.note}</small>}</span>
                 <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700 }}>{formatCurrency(ev.balanceAfter ?? ev.balanceAfter ?? 0, currency)}</span>
               </div>
             ))}
@@ -569,8 +571,8 @@ function WorkerPortal({ settings }: { settings: Settings }) {
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {requests.map((r:any)=>(
               <div key={r.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "8px 10px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--panel-hover)", fontSize: 12 }}>
-                <span><strong>{r.type}</strong> · {r.amount ? formatCurrency(r.amount, currency) : ""} <small style={{ color: "var(--muted)" }}>{r.description || ""}</small></span>
-                <span style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={{ padding: "2px 6px", borderRadius: 999, background: r.status==="under_review" ? "var(--accent-soft)" : r.status==="accepted" ? "rgba(58,125,82,0.12)" : "var(--danger-soft)", border: "1px solid var(--border)", fontSize: 10, fontWeight: 800 }}>{r.status}</span><small style={{ color: "var(--muted)" }}>{formatDate(r.submittedAt, lang)}</small></span>
+                 <span><strong>{rvbLabel(r.type, lang)}</strong> · {r.amount ? formatCurrency(r.amount, currency, lang) : ""} <small style={{ color: "var(--muted)" }}>{r.description || ""}</small></span>
+                 <span style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={{ padding: "2px 6px", borderRadius: 999, background: r.status==="under_review" ? "var(--accent-soft)" : r.status==="accepted" ? "rgba(58,125,82,0.12)" : "var(--danger-soft)", border: "1px solid var(--border)", fontSize: 10, fontWeight: 800 }}>{rvbLabel(r.status, lang)}</span><small style={{ color: "var(--muted)" }}>{formatDate(r.submittedAt, lang)}</small></span>
               </div>
             ))}
           </div>
@@ -583,7 +585,7 @@ function WorkerPortal({ settings }: { settings: Settings }) {
           <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 280, overflowY: "auto" }}>
             {activities.slice(0,20).map((a:any)=>(
               <div key={a.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "6px 8px", borderBottom: "1px solid var(--border)", fontSize: 11 }}>
-                <span style={{ fontWeight: 600 }}>{a.action}</span><span style={{ color: "var(--muted)" }}>{formatDate(a.createdAt, lang)}</span>
+                 <span style={{ fontWeight: 600 }}>{rvbActivityLabel(a.action, lang)}</span><span style={{ color: "var(--muted)" }}>{formatDate(a.createdAt, lang)}</span>
               </div>
             ))}
           </div>
@@ -595,6 +597,7 @@ function WorkerPortal({ settings }: { settings: Settings }) {
 
 function SupplierPortal({ settings }: { settings: Settings }) {
   const lang = (settings.language as Language) || "en";
+  const formatCurrency = (amount: number, currency: any, language: Language = lang) => formatCurrencyBase(amount, currency, language);
   const t = (TRANSLATIONS as any)[lang]?.portal ?? (TRANSLATIONS as any).en.portal;
   const isRtl = lang === "ar";
   const currency = settings.currency as any;
@@ -727,7 +730,7 @@ function SupplierPortal({ settings }: { settings: Settings }) {
           <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
             {requests.map((r:any)=>(
               <div key={r.id} style={{ display:"flex", justifyContent:"space-between", gap:8, padding:"8px 10px", border:"1px solid var(--border)", borderRadius:8, background:"var(--panel-hover)", fontSize:12 }}>
-                <span><strong>{r.type}</strong> {r.total ? formatCurrency(r.total, currency):""} <small style={{ color:"var(--muted)" }}>{r.description||""}</small></span><span style={{ fontSize:10, padding:"2px 6px", borderRadius:999, background: r.status==="under_review"?"var(--accent-soft)":"var(--panel)", border:"1px solid var(--border)", fontWeight:800 }}>{r.status}</span>
+                <span><strong>{rvbLabel(r.type, lang)}</strong> {r.total ? formatCurrency(r.total, currency, lang):""} <small style={{ color:"var(--muted)" }}>{r.description||""}</small></span><span style={{ fontSize:10, padding:"2px 6px", borderRadius:999, background: r.status==="under_review"?"var(--accent-soft)":"var(--panel)", border:"1px solid var(--border)", fontWeight:800 }}>{rvbLabel(r.status, lang)}</span>
               </div>
             ))}
           </div>
@@ -739,6 +742,7 @@ function SupplierPortal({ settings }: { settings: Settings }) {
 
 function CustomerPortal({ settings }: { settings: Settings }) {
   const lang = (settings.language as Language) || "en";
+  const formatCurrency = (amount: number, currency: any, language: Language = lang) => formatCurrencyBase(amount, currency, language);
   const t = (TRANSLATIONS as any)[lang]?.portal ?? (TRANSLATIONS as any).en.portal;
   const isRtl = lang === "ar";
   const currency = settings.currency as any;
@@ -867,7 +871,7 @@ function CustomerPortal({ settings }: { settings: Settings }) {
       </div>
       <div style={{ padding:16, border:"1px solid var(--border)", borderRadius:12, background:"var(--panel)", display:"flex", gap:14, alignItems:"center" }}>
         <span style={{ width:56, height:56, display:"grid", placeItems:"center", borderRadius:12, background:"var(--panel-hover)", border:"1px solid var(--border)", fontWeight:800 }}>{initials(customer.name)}</span>
-        <span style={{ display:"flex", flexDirection:"column", gap:4 }}><strong>{customer.name}</strong><small style={{ color:"var(--muted)" }}>{customer.phone} · {customer.type}</small><small style={{ fontWeight:700, color: Number(customer.balance)>0?"#3A7D52":"var(--muted)" }}>{t.balance}: {formatCurrency(Number(customer.balance||0), currency)}</small></span>
+        <span style={{ display:"flex", flexDirection:"column", gap:4 }}><strong>{customer.name}</strong><small style={{ color:"var(--muted)" }}>{customer.phone} · {rvbLabel(customer.type, lang)}</small><small style={{ fontWeight:700, color: Number(customer.balance)>0?"#3A7D52":"var(--muted)" }}>{t.balance}: {formatCurrency(Number(customer.balance||0), currency, lang)}</small></span>
       </div>
 
       <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(260px,1fr))", gap:14 }}>
@@ -947,7 +951,7 @@ function CustomerPortal({ settings }: { settings: Settings }) {
               <div key={o.id} style={{ display:"flex", flexDirection:"column", gap:6, padding:"10px 12px", border:"1px solid var(--border)", borderRadius:8, background:"var(--panel-hover)" }}>
                 <div style={{ display:"flex", justifyContent:"space-between", gap:8, alignItems:"center" }}>
                   <span style={{ fontSize:11, fontWeight:700 }}>{o.id.slice(0,8)} · {formatCurrency(Number(o.total||0), currency)}</span>
-                  <span style={{ padding:"2px 6px", borderRadius:999, background: o.status==="under_review"?"var(--accent-soft)": o.status==="accepted"?"rgba(58,125,82,0.12)":"var(--danger-soft)", border:"1px solid var(--border)", fontSize:10, fontWeight:800 }}>{o.status}</span>
+                  <span style={{ padding:"2px 6px", borderRadius:999, background: o.status==="under_review"?"var(--accent-soft)": o.status==="accepted"?"rgba(58,125,82,0.12)":"var(--danger-soft)", border:"1px solid var(--border)", fontSize:10, fontWeight:800 }}>{rvbLabel(o.status, lang)}</span>
                 </div>
                 <div style={{ fontSize:11, color:"var(--muted)" }}>{(o.items||[]).length} {t.itemsLabel} · {formatDate(o.submittedAt, lang)}</div>
                 {o.status==="under_review" && (
@@ -984,7 +988,7 @@ function CustomerPortal({ settings }: { settings: Settings }) {
           <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
             {requests.map((r:any)=>(
               <div key={r.id} style={{ display:"flex", justifyContent:"space-between", gap:8, padding:"8px 10px", border:"1px solid var(--border)", borderRadius:8, background:"var(--panel-hover)", fontSize:12 }}>
-                <span><strong>{r.type}</strong> {r.total?formatCurrency(r.total,currency):""} <small style={{ color:"var(--muted)" }}>{r.description||""}</small></span><span style={{ fontSize:10, padding:"2px 6px", borderRadius:999, background: r.status==="under_review"?"var(--accent-soft)":"var(--panel)", border:"1px solid var(--border)", fontWeight:800 }}>{r.status}</span>
+                <span><strong>{rvbLabel(r.type, lang)}</strong> {r.total?formatCurrency(r.total,currency,lang):""} <small style={{ color:"var(--muted)" }}>{r.description||""}</small></span><span style={{ fontSize:10, padding:"2px 6px", borderRadius:999, background: r.status==="under_review"?"var(--accent-soft)":"var(--panel)", border:"1px solid var(--border)", fontWeight:800 }}>{rvbLabel(r.status, lang)}</span>
               </div>
             ))}
           </div>
@@ -996,6 +1000,7 @@ function CustomerPortal({ settings }: { settings: Settings }) {
 
 function SupervisorPortal({ settings }: { settings: Settings }) {
   const lang = (settings.language as Language) || "en";
+  const formatCurrency = (amount: number, currency: any, language: Language = lang) => formatCurrencyBase(amount, currency, language);
   const t = (TRANSLATIONS as any)[lang]?.portal ?? (TRANSLATIONS as any).en.portal;
   const isRtl = lang === "ar";
   const currency = settings.currency as any;
@@ -1096,7 +1101,7 @@ function SupervisorPortal({ settings }: { settings: Settings }) {
           <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
             {requests.map((r:any)=>(
               <div key={r.id} style={{ display:"flex", justifyContent:"space-between", gap:8, padding:"6px 8px", border:"1px solid var(--border)", borderRadius:8, background:"var(--panel-hover)", fontSize:11 }}>
-                <span><strong>{r.type}</strong> {r.amount?formatCurrency(r.amount,currency):""}</span><span style={{ fontSize:10, padding:"2px 6px", borderRadius:999, border:"1px solid var(--border)", background:"var(--panel)", fontWeight:800 }}>{r.status}</span>
+                <span><strong>{rvbLabel(r.type, lang)}</strong> {r.amount?formatCurrency(r.amount,currency,lang):""}</span><span style={{ fontSize:10, padding:"2px 6px", borderRadius:999, border:"1px solid var(--border)", background:"var(--panel)", fontWeight:800 }}>{rvbLabel(r.status, lang)}</span>
               </div>
             ))}
           </div>
@@ -1132,7 +1137,7 @@ function SupervisorPortal({ settings }: { settings: Settings }) {
               <div style={{ display:"flex", flexDirection:"column", gap:6, maxHeight:240, overflowY:"auto" }}>
                 {orders.slice(0,10).map((o:any)=>(
                   <div key={o.id} style={{ display:"flex", justifyContent:"space-between", gap:8, padding:"6px 8px", border:"1px solid var(--border)", borderRadius:8, background:"var(--panel-hover)", fontSize:11 }}>
-                    <span>{o.customerName || o.customerId.slice(0,6)} · {formatCurrency(Number(o.total||0), currency)}</span><span style={{ fontSize:10, padding:"2px 6px", borderRadius:999, background:"var(--accent-soft)", border:"1px solid var(--border)", fontWeight:700 }}>{o.status}</span>
+                    <span>{o.customerName || o.customerId.slice(0,6)} · {formatCurrency(Number(o.total||0), currency, lang)}</span><span style={{ fontSize:10, padding:"2px 6px", borderRadius:999, background:"var(--accent-soft)", border:"1px solid var(--border)", fontWeight:700 }}>{rvbLabel(o.status, lang)}</span>
                   </div>
                 ))}
               </div>
@@ -1147,7 +1152,7 @@ function SupervisorPortal({ settings }: { settings: Settings }) {
           <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
             {activities.slice(0,10).map((a:any)=>(
               <div key={a.id} style={{ display:"flex", justifyContent:"space-between", gap:8, padding:"6px 8px", borderBottom:"1px solid var(--border)", fontSize:11 }}>
-                <span style={{ fontWeight:600 }}>{a.action}</span><span style={{ color:"var(--muted)" }}>{formatDate(a.createdAt, lang)}</span>
+                <span style={{ fontWeight:600 }}>{rvbActivityLabel(a.action, lang)}</span><span style={{ color:"var(--muted)" }}>{formatDate(a.createdAt, lang)}</span>
               </div>
             ))}
           </div>

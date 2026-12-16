@@ -8,7 +8,7 @@ import { getSupplierRequests, getConfig } from "@/services/supplier.service";
 import type { SupplierRequest } from "@/types/supplier";
 import { formatCurrency } from "@/utils/currency";
 import { formatDateTime, getCurrentLanguage } from "@/utils/date";
-import { isRTL } from "@/i18n";
+import { useIsRTL } from "@/i18n";
 import { useLocalSearchParams } from "expo-router";
 
 export default function SupplierRequestsScreen(){
@@ -19,7 +19,7 @@ export default function SupplierRequestsScreen(){
   const [error, setError] = useState<string|null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const lang = getCurrentLanguage();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
 
   const load = useCallback(async()=>{
     setError(null);

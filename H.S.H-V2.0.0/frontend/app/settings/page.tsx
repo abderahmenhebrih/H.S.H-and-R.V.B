@@ -846,11 +846,11 @@ function SettingsPageInner() {
         pendingChange.type === "language"
           ? { ...settings, language: pendingChange.newValue }
           : { ...settings, currency: pendingChange.newValue };
-      await settingsService.save(nextSettings);
-      setSettings(nextSettings);
-      settingsRef.current = nextSettings;
-      document.documentElement.lang = nextSettings.language;
-      document.documentElement.dir = getDirection(nextSettings.language);
+      const canonical = await settingsService.save(nextSettings);
+      setSettings(canonical);
+      settingsRef.current = canonical;
+      document.documentElement.lang = canonical.language;
+      document.documentElement.dir = getDirection(canonical.language);
       setPendingChange(null);
     } catch (error) {
       console.error("Failed to save settings:", error);

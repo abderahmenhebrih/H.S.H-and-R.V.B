@@ -4,21 +4,21 @@ import { Screen } from "@/components/common/Screen";
 import { Button } from "@/components/common/Button";
 import { createDiscrepancyRequest } from "@/services/worker.service";
 import { useRouter } from "expo-router";
-import { isRTL } from "@/i18n";
+import { useLanguage } from "@/i18n";
 
 export default function DiscrepancyScreen() {
   const router = useRouter();
+  const { t, isRTL: rtl } = useLanguage();
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const rtl = isRTL();
   const trimmed = description.trim();
   const count = description.length;
   const remaining = 2000 - count;
 
   const validate = (): string | null => {
-    if (!trimmed) return "Description is required";
-    if (count > 2000) return "Description must be ≤ 2000 characters";
+    if (!trimmed) return t("selfServiceForms.descriptionRequired", "Description is required");
+    if (count > 2000) return t("selfServiceForms.descriptionTooLong", "Description must be at most 2000 characters");
     return null;
   };
 
@@ -33,13 +33,13 @@ export default function DiscrepancyScreen() {
     setSubmitting(true);
     try {
       await createDiscrepancyRequest(trimmed);
-      Alert.alert("Success", "Discrepancy report submitted for review.", [{ text: "OK", onPress: () => router.back() }]);
+      Alert.alert(t("selfServiceForms.success", "Success"), t("selfServiceForms.discrepancySubmitted", "Discrepancy report submitted for review."), [{ text: t("selfServiceForms.ok", "OK"), onPress: () => router.back() }]);
       setDescription("");
     } catch (e: any) {
       const code = e?.code;
-      if (code === "RVB_DESCRIPTION_REQUIRED") setError("Description is required");
-      else if (code === "RVB_DESCRIPTION_TOO_LONG") setError("Description must be ≤ 2000 characters");
-      else setError(e?.message || "Failed to submit discrepancy");
+      if (code === "RVB_DESCRIPTION_REQUIRED") setError(t("selfServiceForms.descriptionRequired", "Description is required"));
+      else if (code === "RVB_DESCRIPTION_TOO_LONG") setError(t("selfServiceForms.descriptionTooLong", "Description must be at most 2000 characters"));
+      else setError(t("selfServiceForms.discrepancyFailed", "Failed to submit discrepancy"));
     } finally {
       setSubmitting(false);
     }
@@ -47,16 +47,16 @@ export default function DiscrepancyScreen() {
 
   return (
     <Screen padded scroll>
-      <Text style={[styles.title, rtl && { textAlign: "right" }]}>Discrepancy Report</Text>
-      <Text style={[styles.subtitle, rtl && { textAlign: "right" }]}>Report a discrepancy. This creates a review request only and does not directly mutate salary, balance, bonus, absence or payments.</Text>
+      <Text style={[styles.title, rtl && { textAlign: "right" }]}>{t("selfServiceForms.discrepancyTitle", "Discrepancy report")}</Text>
+      <Text style={[styles.subtitle, rtl && { textAlign: "right" }]}>{t("selfServiceForms.discrepancySubtitle", "This creates a review request only and does not directly change salary, balance, bonuses, absences or payments.")}</Text>
 
       <View style={styles.form}>
-        <Text style={[styles.label, rtl && { textAlign: "right" }]}>Description *</Text>
+        <Text style={[styles.label, rtl && { textAlign: "right" }]}>{t("selfServiceForms.descriptionLabel", "Description *")}</Text>
         <TextInput
           style={[styles.textArea, rtl && { textAlign: "right" }]}
           value={description}
           onChangeText={setDescription}
-          placeholder="Describe the discrepancy..."
+          placeholder={t("selfServiceForms.describePlaceholder", "Describe the discrepancy...")}
           multiline
           numberOfLines={6}
           maxLength={2001}
@@ -64,13 +64,13 @@ export default function DiscrepancyScreen() {
           placeholderTextColor="#94A3B8"
         />
         <View style={styles.counterRow}>
-          <Text style={[styles.counter, count > 2000 && styles.counterError, remaining < 0 && styles.counterError]}>{count} / 2000</Text>
-          <Text style={styles.counterHint}>{remaining >= 0 ? `${remaining} remaining` : `${-remaining} over limit`}</Text>
+          <Text style={[styles.counter, count > 2000 && styles.counterError, remaining < 0 && styles.counterError]}>{t("selfServiceForms.counter", "{count} / 2000").replace("{count}", String(count))}</Text>
+          <Text style={styles.counterHint}>{remaining >= 0 ? t("selfServiceForms.remaining", "{count} remaining").replace("{count}", String(remaining)) : t("selfServiceForms.overLimit", "{count} over limit").replace("{count}", String(-remaining))}</Text>
         </View>
-        <Text style={styles.examples}>0/2000 → block (empty) • 2000 → allow • 2001 → block</Text>
+        <Text style={styles.examples}>{t("selfServiceForms.descriptionExamples", "0/2000 → block (empty) • 2000 → allow • 2001 → block")}</Text>
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Button title="Submit Discrepancy" onPress={handleSubmit} loading={submitting} disabled={submitting} />
-        <Text style={styles.hint}>Discrepancy will not alter financial data until reviewed.</Text>
+        <Button title={t("selfServiceForms.submitDiscrepancy", "Submit discrepancy")} onPress={handleSubmit} loading={submitting} disabled={submitting} />
+        <Text style={styles.hint}>{t("selfServiceForms.financialHint", "A discrepancy will not change financial data until it is reviewed.")}</Text>
       </View>
     </Screen>
   );

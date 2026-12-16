@@ -81,15 +81,57 @@ async function signInAndLand(page, tag: string, password = QA_PASSWORD) {
   const result = await submitLogin(page, tag, password);
   expect(result.response.status(), `login response for @${tag}`).toBe(200);
   await expect(page).toHaveURL(/\/rvb\/?$/);
-  const normalizedTag = tag.startsWith("@") ? tag.slice(1) : tag;
-  await expect(page.locator("aside")).toContainText(`@${normalizedTag}`);
-  await expect(page.locator("aside")).toContainText(result.body.account.role);
+  await expect(page.getByRole("heading").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Sign in to RVB/i })).toHaveCount(0);
   return result.body;
 }
 
+async function openAccountSecurity(page) {
+  await page.goto("/rvb/settings", { waitUntil: "domcontentloaded" });
+  const accountTab = page.getByRole("button", { name: "Account & Security", exact: true }).first();
+  await expect(accountTab).toBeVisible({ timeout: 15000 });
+  await accountTab.click();
+}
+
 async function signOut(page) {
-  await page.getByRole("button", { name: "Sign Out", exact: true }).click();
+  await openAccountSecurity(page);
+  await page.getByRole("button", { name: "Log Out", exact: true }).click();
   await expect(page).toHaveURL(/\/rvb\/login$/);
+}
+
+async function getRvbNavigation(page: Page) {
+  const classic = page.locator('[data-nav-root="classic"]');
+  if ((await classic.count()) > 0) {
+    await classic.hover();
+    return { container: classic, nav: classic.locator("nav"), mode: "classic" as const };
+  }
+  const floating = page.locator('[data-nav-root="floating"]');
+  await expect(floating).toBeVisible();
+  const launcher = floating.getByRole("button", { name: /Open navigation|Close navigation/ });
+  if ((await launcher.getAttribute("aria-expanded")) !== "true") await launcher.click();
+  return { container: floating, nav: floating.getByRole("menu"), mode: "floating" as const };
+}
+
+function navEntry(nav: any, label: string) {
+  return nav.getByRole("button", { name: label, exact: true }).or(nav.getByRole("menuitem", { name: label, exact: true })).first();
+}
+
+async function openNavGroup(navigation: any, label: string) {
+  const { container, nav, mode } = navigation;
+  let group = navEntry(nav, label);
+  if (mode === "floating" && (await group.count()) === 0) {
+    // Floating navigation shows one group at a time. Close and reopen the
+    // fan to return to its root before selecting a different group.
+    const launcher = container.locator("button[aria-expanded]").first();
+    await launcher.click();
+    await expect(launcher).toHaveAttribute("aria-expanded", "false");
+    await launcher.click();
+    await expect(launcher).toHaveAttribute("aria-expanded", "true");
+    group = navEntry(nav, label);
+  }
+  if ((await group.count()) === 0) return false;
+  if ((await group.getAttribute("aria-expanded")) !== "true") await group.click();
+  return true;
 }
 
 async function refreshCookie(context) {
@@ -106,7 +148,12 @@ async function selectStyledOption(page, dialog, label: string, option: string | 
 
 async function openAccountCreate(page, role: string) {
   await page.goto("/rvb/accounts", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Create Account", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/rvb\/accounts$/);
+  await expect(page.getByRole("heading", { name: "Accounts & Access", exact: true })).toBeVisible({ timeout: 15000 });
+  const createButton = page.getByRole("button", { name: "Create Account", exact: true }).first();
+  await expect(createButton).toBeVisible({ timeout: 15000 });
+  await expect(createButton).toBeEnabled();
+  await createButton.click();
   const dialog = page.getByRole("dialog").last();
   await expect(dialog).toBeVisible();
   await selectStyledOption(page, dialog, "Role", role);
@@ -342,6 +389,66 @@ function trackAccessToken(page, initialToken: string) {
 }
 
 test.describe("R.V.B Desktop Phase 1 — dedicated Chromium closeout", () => {
+  test("login waits for the missing-cookie bootstrap before becoming interactive", async ({ page, request }) => {
+    let releaseBootstrap!: () => void;
+    let markRefreshStarted!: () => void;
+    let bootstrapIntercepted = false;
+    const bootstrapGate = new Promise<void>((resolve) => { releaseBootstrap = resolve; });
+    const refreshStarted = new Promise<void>((resolve) => { markRefreshStarted = resolve; });
+    const refreshUrl = `${API_BASE}/api/rvb/auth/refresh`;
+
+    await page.route(refreshUrl, async (route) => {
+      if (bootstrapIntercepted) {
+        await route.continue();
+        return;
+      }
+      bootstrapIntercepted = true;
+      markRefreshStarted();
+      await bootstrapGate;
+      await route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({ success: false, code: "RVB_REFRESH_REQUIRED", message: "Refresh token required" }),
+      });
+    });
+
+    try {
+      await page.goto("/rvb/login", { waitUntil: "domcontentloaded" });
+      await refreshStarted;
+      await expect(page.locator("#rvb-tag-input")).toHaveCount(0);
+      releaseBootstrap();
+      await expect(page.locator("#rvb-tag-input")).toBeVisible();
+
+      await page.locator("#rvb-tag-input").fill(QA_USERS.manager.tag);
+      await page.locator("#rvb-password-input").fill(QA_PASSWORD);
+      const loginResponsePromise = page.waitForResponse((response) =>
+        response.url() === `${API_BASE}/api/rvb/auth/login` && response.request().method() === "POST",
+      );
+      await page.getByRole("button", { name: "Sign In", exact: true }).click();
+      const loginResponse = await loginResponsePromise;
+      expect(loginResponse.status()).toBe(200);
+      expect((await loginResponse.json()).account.role).toBe("manager");
+      await expect(page).toHaveURL(/\/rvb\/?$/);
+      await expect(page.getByRole("heading", { name: "RVB Control Center" })).toBeVisible();
+      expect(await page.evaluate(() => localStorage.getItem("rvb_has_session"))).toBe("1");
+
+      await page.getByRole("button", { name: "Manage Accounts", exact: true }).click();
+      await expect(page).toHaveURL(/\/rvb\/accounts$/);
+      await expect(page.getByRole("heading", { name: "Accounts & Access", exact: true })).toBeVisible();
+
+      const cookie = await refreshCookie(page.context());
+      expect(cookie).toBeTruthy();
+      const logoutResponse = await request.post(`${API_BASE}/api/rvb/auth/logout`, {
+        headers: { Cookie: `rvb_refresh_token=${cookie.value}` },
+        data: {},
+      });
+      expect(logoutResponse.status()).toBe(200);
+    } finally {
+      releaseBootstrap();
+      await page.unroute(refreshUrl);
+    }
+  });
+
   test("login, invalid login, hard reload refresh, logout and protected-route redirect", async ({ page, request }) => {
     const invalid = await submitLogin(page, QA_USERS.manager.tag, "Wrong-Rvb-QA-P1!Password");
     expect(invalid.response.status()).toBe(401);
@@ -366,7 +473,8 @@ test.describe("R.V.B Desktop Phase 1 — dedicated Chromium closeout", () => {
     });
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page).toHaveURL(/\/rvb\/?$/);
-    await expect(page.locator("aside")).toContainText(`@${QA_USERS.manager.tag}`);
+    await expect(page.getByRole("heading").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Sign in to RVB/i })).toHaveCount(0);
     await expect.poll(() => refreshStatuses.length).toBe(1);
     expect(refreshStatuses).toEqual([200]);
     expect(await page.evaluate(() => localStorage.getItem("rvb_has_session"))).toBe("1");
@@ -386,8 +494,7 @@ test.describe("R.V.B Desktop Phase 1 — dedicated Chromium closeout", () => {
     const otherContext = await browser.newContext({ baseURL: WEB_BASE });
     const otherPage = await otherContext.newPage();
     await signInAndLand(otherPage, QA_USERS.manager.tag);
-    await otherPage.locator("aside nav").getByRole("button", { name: "Settings", exact: true }).click();
-    await otherPage.locator('[aria-label="Settings navigation"] button').nth(3).click();
+    await openAccountSecurity(otherPage);
     const revokeOthers = otherPage.getByRole("button", { name: "Sign out other sessions", exact: true });
     await expect(revokeOthers).toBeVisible();
     await revokeOthers.click();
@@ -490,35 +597,52 @@ test.describe("R.V.B Desktop Phase 1 — dedicated Chromium closeout", () => {
     expect(onboardedBody.account.onboardingStatus).toBe("complete");
     expect(onboardedBody.account.profilePicture).toBe(compressedDataUrl);
     await expect(firstLoginPage).toHaveURL(/\/rvb\/?$/);
-    const shellPfp = firstLoginPage.locator('aside img[src^="data:image/jpeg"]');
+    await openAccountSecurity(firstLoginPage);
+    const shellPfp = firstLoginPage.locator('img[src^="data:image/jpeg"]');
     await expect(shellPfp).toBeVisible();
     expect(await shellPfp.getAttribute("src")).toBe(compressedDataUrl);
 
     await firstLoginPage.reload({ waitUntil: "domcontentloaded" });
-    await expect(firstLoginPage).toHaveURL(/\/rvb\/?$/);
-    await expect(firstLoginPage.locator('aside img[src^="data:image/jpeg"]')).toBeVisible();
-    expect(await firstLoginPage.locator('aside img[src^="data:image/jpeg"]').getAttribute("src")).toBe(compressedDataUrl);
+    await expect(firstLoginPage).toHaveURL(/\/rvb\/settings$/);
+    await openAccountSecurity(firstLoginPage);
+    const persistedPfp = firstLoginPage.locator('img[src^="data:image/jpeg"]');
+    await expect(persistedPfp).toBeVisible();
+    expect(await persistedPfp.getAttribute("src")).toBe(compressedDataUrl);
     await firstLoginContext.close();
   });
 
   test("all five QA roles land correctly and enforce visible plus server-side guards", async ({ browser, request }) => {
-    const managerNav = ["RVB Dashboard", "Accounts & Access", "Workers", "Suppliers", "Customers", "Orders", "Requests", "Chats", "Notifications & Activity", "Directory", "Settings"];
-    const portalNav = ["Main Chats", "Secondary Chats", "Profile & Management", "Search", "Settings"];
     for (const user of Object.values(QA_USERS)) {
       const roleContext = await browser.newContext({ baseURL: WEB_BASE });
       const rolePage = await roleContext.newPage();
       try {
         const result = await signInAndLand(rolePage, user.tag);
         expect(result.account.role).toBe(user.role);
-        const nav = rolePage.locator("aside nav");
+        const navigation = await getRvbNavigation(rolePage);
+        const { container, nav, mode } = navigation;
+        const settingsButton = mode === "classic"
+          ? container.getByRole("button", { name: "Settings", exact: true })
+          : navEntry(nav, "Settings");
+        await expect(settingsButton).toBeVisible();
         if (user.role === "manager") {
-          for (const label of managerNav) await expect(nav.getByRole("button", { name: label, exact: true })).toBeVisible();
+          for (const label of ["RVB Dashboard", "Directory"]) await expect(navEntry(nav, label)).toBeVisible();
+          await openNavGroup(navigation, "People");
+          for (const label of ["Accounts & Access", "Workers", "Suppliers", "Customers"]) await expect(navEntry(nav, label)).toBeVisible();
+          await openNavGroup(navigation, "Operations");
+          for (const label of ["Orders", "Requests", "Chats"]) await expect(navEntry(nav, label)).toBeVisible();
+          await expect(rolePage.getByRole("button", { name: /Notifications/ })).toBeVisible();
         } else if (user.role === "supervisor") {
-          for (const label of [...portalNav, "Customers"]) await expect(nav.getByRole("button", { name: label, exact: true })).toBeVisible();
-          for (const label of ["Accounts & Access", "Workers", "Suppliers"]) await expect(nav.getByRole("button", { name: label, exact: true })).toHaveCount(0);
+          for (const label of ["RVB Dashboard", "Search"]) await expect(navEntry(nav, label)).toBeVisible();
+          await openNavGroup(navigation, "Chats");
+          for (const label of ["Main Chats", "Secondary Chats"]) await expect(navEntry(nav, label)).toBeVisible();
+          await openNavGroup(navigation, "People");
+          await expect(navEntry(nav, "Customers")).toBeVisible();
+          for (const label of ["Accounts & Access", "Workers", "Suppliers"]) await expect(navEntry(nav, label)).toHaveCount(0);
         } else {
-          for (const label of portalNav) await expect(nav.getByRole("button", { name: label, exact: true })).toBeVisible();
-          for (const label of ["Accounts & Access", "Workers", "Suppliers", "Customers", "Orders", "Requests"]) await expect(nav.getByRole("button", { name: label, exact: true })).toHaveCount(0);
+          for (const label of ["RVB Dashboard", "Search"]) await expect(navEntry(nav, label)).toBeVisible();
+          await openNavGroup(navigation, "Chats");
+          for (const label of ["Main Chats", "Secondary Chats"]) await expect(navEntry(nav, label)).toBeVisible();
+          for (const label of ["Accounts & Access", "Workers", "Suppliers", "Customers", "Orders", "Requests"]) await expect(navEntry(nav, label)).toHaveCount(0);
         }
 
         const authHeaders = { Authorization: `Bearer ${result.accessToken}` };
@@ -557,7 +681,11 @@ test.describe("R.V.B Desktop Phase 1 — dedicated Chromium closeout", () => {
   test("linkable lookup failure is visible, distinct from empty results, and recoverable by retry", async ({ page }) => {
     await signInAndLand(page, QA_USERS.manager.tag);
     await page.goto("/rvb/accounts", { waitUntil: "domcontentloaded" });
-    await page.getByRole("button", { name: "Create Account", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/rvb\/accounts$/);
+    const createButton = page.getByRole("button", { name: "Create Account", exact: true }).first();
+    await expect(createButton).toBeVisible({ timeout: 15000 });
+    await expect(createButton).toBeEnabled();
+    await createButton.click();
     const dialog = page.getByRole("dialog").last();
     let shouldFail = true;
     const linkableMatcher = (url) => {
@@ -632,15 +760,9 @@ test.describe("R.V.B Desktop Phase 1 — dedicated Chromium closeout", () => {
     await expect(duplicateTagDialog.getByRole("alert")).toContainText("Tag already exists");
     await duplicateTagDialog.getByRole("button", { name: "Cancel", exact: true }).click();
 
-    const secondAccountTag = uniqueTag("second");
-    const secondAccountDialog = await openAccountCreate(page, "Supervisor");
-    const secondAccount = await finishAccountCreate(page, secondAccountDialog, {
-      tag: secondAccountTag,
-      password: TEMP_PASSWORD,
-      displayName: "QA RVB duplicate entity supervisor",
-    });
-    expect(secondAccount.response.status()).toBe(201);
-    await expect(secondAccountDialog).toBeHidden();
+    const secondAccount = listed.accounts.find((account) => account.tag === "qa.rvb.p1.supervisor.unlinked");
+    expect(secondAccount, "QA server provides a legacy unlinked supervisor for the link flow").toBeTruthy();
+    const secondAccountTag = secondAccount.tag;
 
     const secondWorkerName = `QA RVB Link Worker Second ${Date.now().toString(36)}`;
     const secondWorkerResult = await createHshWorkerThroughUi(page, secondWorkerName, "5550109002");
@@ -653,7 +775,7 @@ test.describe("R.V.B Desktop Phase 1 — dedicated Chromium closeout", () => {
     await expect(secondAccountOption).toBeVisible();
     await secondAccountOption.click();
     const linkResponsePromise = page.waitForResponse((response) =>
-      response.url() === `${API_BASE}/api/rvb/accounts/${encodeURIComponent(secondAccount.body.account.id)}/link` && response.request().method() === "POST",
+      response.url() === `${API_BASE}/api/rvb/accounts/${encodeURIComponent(secondAccount.id)}/link` && response.request().method() === "POST",
     );
     await linkDialog.getByRole("button", { name: /Link account/i }).click();
     const linkResponse = await linkResponsePromise;
@@ -730,12 +852,19 @@ test.describe("R.V.B Desktop Phase 1 — dedicated Chromium closeout", () => {
     const deleteResponse = await request.delete(`${API_BASE}/api/rvb/accounts/${encodeURIComponent(linkedAccount.id)}`, {
       headers: { Authorization: `Bearer ${await latestManagerToken()}` },
     });
-    expect(deleteResponse.status()).toBe(404);
-    const unchanged = await request.get(`${API_BASE}/api/rvb/accounts/${encodeURIComponent(linkedAccount.id)}`, {
+    expect(deleteResponse.status()).toBe(200);
+    expect(await deleteResponse.json()).toMatchObject({ deletedId: linkedAccount.id, tag: workerTag });
+    const deletedLookup = await request.get(`${API_BASE}/api/rvb/accounts/${encodeURIComponent(linkedAccount.id)}`, {
       headers: { Authorization: `Bearer ${await latestManagerToken()}` },
     });
-    expect((await unchanged.json()).account.tag).toBe(workerTag);
-    expect((await unchanged.json()).account.status).toBe("active");
+    expect(deletedLookup.status()).toBe(404);
+    const linkableAfterDelete = await request.get(`${API_BASE}/api/rvb/accounts/linkable?type=worker`, {
+      headers: { Authorization: `Bearer ${await latestManagerToken()}` },
+    });
+    expect(linkableAfterDelete.status()).toBe(200);
+    expect((await linkableAfterDelete.json()).entities).toContainEqual(
+      expect.objectContaining({ id: createdWorker.id, name: workerName }),
+    );
   });
 
   test("H.S.H entity lifecycle owns portal eligibility and synchronizes R.V.B access", async ({ page, browser, request }) => {

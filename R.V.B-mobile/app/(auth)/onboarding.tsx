@@ -1,13 +1,14 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, Image, Alert, Pressable, Platform } from "react-native";
+import { View, Text, StyleSheet, Image, Pressable, Platform } from "react-native";
 import { Screen } from "@/components/common/Screen";
 import { Button } from "@/components/common/Button";
 import { useAuthStore } from "@/stores/auth-store";
 import { pickImageFromGallery, takePhotoWithCamera, compressToProfilePicture } from "@/utils/image";
-import { RvbApiError } from "@/types/rvb";
+import { useLanguage } from "@/i18n";
 
 export default function OnboardingScreen() {
   const { account, completeOnboarding, isLoading } = useAuthStore();
+  const { t, isRTL: rtl } = useLanguage();
   const [preview, setPreview] = useState<string | null>(account?.profilePicture || null);
   const [compressed, setCompressed] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +22,7 @@ export default function OnboardingScreen() {
     try {
       const picked = fromCamera ? await takePhotoWithCamera() : await pickImageFromGallery();
       if (picked.error) {
-        setError(picked.error);
+        setError(t("onboardingScreen.imageSelectionFailed", "Could not select or process the image"));
         setProcessing(false);
         return;
       }
@@ -32,12 +33,12 @@ export default function OnboardingScreen() {
       const { base64, size } = await compressToProfilePicture(picked.uri);
       setPreview(base64);
       setCompressed(base64);
-      setSizeInfo(`${Math.round(size / 1024)} KB — 512×512 JPEG`);
+      setSizeInfo(t("onboardingScreen.sizeInfo", "{size} KB — 512×512 JPEG").replace("{size}", String(Math.round(size / 1024))));
       if (size > 200 * 1024) {
-        setError(`Image is ${Math.round(size / 1024)} KB, target <200 KB. Try a simpler photo.`);
+        setError(t("onboardingScreen.imageTooLarge", "Image is {size} KB; target is under 200 KB. Try a simpler photo.").replace("{size}", String(Math.round(size / 1024))));
       }
-    } catch (e: any) {
-      setError(e?.message || "Failed to process image");
+    } catch {
+      setError(t("onboardingScreen.imageSelectionFailed", "Could not select or process the image"));
     } finally {
       setProcessing(false);
     }
@@ -46,52 +47,51 @@ export default function OnboardingScreen() {
   const handleSubmit = async () => {
     setError(null);
     if (!compressed && !preview) {
-      setError("Profile picture is required");
+      setError(t("onboardingScreen.pictureRequired", "Profile picture is required"));
       return;
     }
     const payload = compressed || preview;
     if (!payload) {
-      setError("Select a photo first");
+      setError(t("onboardingScreen.selectPhoto", "Select a photo first"));
       return;
     }
     try {
       await completeOnboarding(payload);
-    } catch (e: any) {
-      if (e instanceof RvbApiError) setError(e.message);
-      else setError(e?.message || "Onboarding failed");
+    } catch {
+      setError(t("onboardingScreen.failed", "Onboarding failed"));
     }
   };
 
   return (
     <Screen scroll padded>
       <View style={styles.header}>
-        <Text style={styles.title}>Welcome to R.V.B</Text>
-        <Text style={styles.subtitle}>Set your profile picture to complete onboarding</Text>
-        {account ? <Text style={styles.account}>{account.displayName} @{account.tag} • {account.role}</Text> : null}
+        <Text style={[styles.title, rtl && { textAlign: "right" }]}>{t("onboardingScreen.title", "Welcome to R.V.B")}</Text>
+        <Text style={[styles.subtitle, rtl && { textAlign: "right" }]}>{t("onboardingScreen.subtitle", "Set your profile picture to complete onboarding")}</Text>
+        {account ? <Text style={styles.account}>{account.displayName} @{account.tag} • {t(`roles.${account.role}`, account.role)}</Text> : null}
       </View>
 
       <View style={styles.card}>
         <View style={styles.previewWrap}>
-          {preview ? <Image source={{ uri: preview }} style={styles.preview} /> : <View style={styles.placeholder}><Text style={styles.placeholderText}>No photo</Text></View>}
+          {preview ? <Image source={{ uri: preview }} style={styles.preview} /> : <View style={styles.placeholder}><Text style={styles.placeholderText}>{t("onboardingScreen.noPhoto", "No photo")}</Text></View>}
         </View>
         {sizeInfo ? <Text style={styles.sizeInfo}>{sizeInfo}</Text> : null}
 
         <View style={styles.actions}>
-          <Button title={processing ? "Processing..." : "Gallery"} onPress={() => handlePick(false)} variant="secondary" disabled={processing || isLoading} />
-          <Button title={processing ? "Processing..." : "Camera"} onPress={() => handlePick(true)} variant="secondary" disabled={processing || isLoading} />
+          <Button title={processing ? t("onboardingScreen.processing", "Processing...") : t("onboardingScreen.gallery", "Gallery")} onPress={() => handlePick(false)} variant="secondary" disabled={processing || isLoading} />
+          <Button title={processing ? t("onboardingScreen.processing", "Processing...") : t("onboardingScreen.camera", "Camera")} onPress={() => handlePick(true)} variant="secondary" disabled={processing || isLoading} />
         </View>
 
         {preview ? (
           <Pressable onPress={() => { setPreview(null); setCompressed(null); setSizeInfo(null); }} style={styles.retake}>
-            <Text style={styles.retakeText}>Clear / retake</Text>
+            <Text style={styles.retakeText}>{t("onboardingScreen.clearRetake", "Clear / retake")}</Text>
           </Pressable>
         ) : null}
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
-        <Button title="Complete onboarding" onPress={handleSubmit} loading={isLoading} disabled={!preview} />
-        <Text style={styles.hint}>512×512 JPEG, &lt;200 KB target (backend &lt;250 KB). Cropped to square.</Text>
-        {Platform.OS === "web" ? <Text style={styles.webNote}>On web, use Gallery. Camera requires device.</Text> : null}
+        <Button title={t("onboardingScreen.complete", "Complete onboarding")} onPress={handleSubmit} loading={isLoading} disabled={!preview} />
+        <Text style={styles.hint}>{t("onboardingScreen.hint", "512×512 JPEG, under 200 KB target (backend limit: 250 KB). Cropped to square.")}</Text>
+        {Platform.OS === "web" ? <Text style={styles.webNote}>{t("onboardingScreen.webNote", "On web, use Gallery. Camera requires a device.")}</Text> : null}
       </View>
     </Screen>
   );

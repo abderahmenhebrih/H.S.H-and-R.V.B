@@ -12,7 +12,8 @@ export class ProductEditOperation {
     description?: string;
     taxProfileId?: string;
   }) {
-    return runDatabaseTransaction(async () => {
+    let previousQuantity: number | undefined;
+    const result = await runDatabaseTransaction(async () => {
       if (!input.name.trim()) {
         throw new Error("Product name is required.");
       }
@@ -34,6 +35,7 @@ export class ProductEditOperation {
       if (!product) {
         throw new Error("Product not found.");
       }
+      previousQuantity = product.quantity;
 
       const all = await productRepository.getAll();
       const normalized = input.name.trim().toLowerCase();
@@ -68,6 +70,19 @@ export class ProductEditOperation {
 
       return productRepository.getById(input.productId);
     });
+    try {
+      const { notifyInventory } = await import("../notification-engine");
+      if (typeof previousQuantity === "number") {
+        await notifyInventory({
+          productId: input.productId,
+          productName: input.name,
+          previousQuantity,
+          quantity: Number(input.quantity),
+          eventId: `product-edit:${input.productId}:${(result as any)?.updatedAt ?? Date.now()}`,
+        });
+      }
+    } catch {}
+    return result;
   }
 }
 

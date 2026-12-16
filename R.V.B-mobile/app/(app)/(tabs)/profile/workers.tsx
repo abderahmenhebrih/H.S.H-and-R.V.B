@@ -12,11 +12,11 @@ import { useTheme } from "@/theme/useTheme";
 import { getWorkers, createWorker, updateWorker, archiveWorker, reactivateWorker, bonusAbsence, getWorkerFinancialEvents, getWorkerActivitiesForWorker, getWorkerRequestsForWorker } from "@/services/management.service";
 import { formatCurrency } from "@/utils/currency";
 import { formatDateTime } from "@/utils/date";
-import { isRTL } from "@/i18n";
+import { useLanguage } from "@/i18n";
 
 export default function WorkersManagement() {
   const { theme } = useTheme();
-  const rtl = isRTL();
+  const { t, lang, isRTL: rtl } = useLanguage();
   const [workers, setWorkers] = useState<any[]>([]);
   const [filtered, setFiltered] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,6 +29,7 @@ export default function WorkersManagement() {
   const [selected, setSelected] = useState<any | null>(null);
   const [detail, setDetail] = useState<any | null>(null);
   const [editForm, setEditForm] = useState({ phone: "", position: "", monthlySalary: "" });
+  const [editing, setEditing] = useState(false);
   const [bonusForm, setBonusForm] = useState({ amount: "", note: "" });
   const [history, setHistory] = useState<{ events: any[]; activities: any[]; requests: any[] }>({ events: [], activities: [], requests: [] });
   const [historyTab, setHistoryTab] = useState<"events" | "activities" | "requests">("events");
@@ -39,8 +40,8 @@ export default function WorkersManagement() {
       const data = await getWorkers();
       setWorkers(data);
       setFiltered(data);
-    } catch (e: any) {
-      setError(e?.message || "Failed to load workers");
+    } catch {
+      setError("workersPage.couldNotLoad");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -61,6 +62,7 @@ export default function WorkersManagement() {
   const openDetail = async (w: any) => {
     setSelected(w);
     setDetail(w);
+    setEditing(false);
     setEditForm({ phone: w.phone || "", position: w.position || "", monthlySalary: String(w.monthlySalary || "") });
     try {
       const [events, activities, requests] = await Promise.all([getWorkerFinancialEvents(w.id).catch(() => []), getWorkerActivitiesForWorker(w.id).catch(() => []), getWorkerRequestsForWorker(w.id).catch(() => [])]);
@@ -70,7 +72,7 @@ export default function WorkersManagement() {
 
   const handleCreate = async () => {
     if (!form.name.trim() || !form.phone.trim() || !form.position.trim()) {
-      Alert.alert("Invalid", "Name, phone and position required");
+      Alert.alert(t("workersPage.invalid", "Invalid"), t("workersPage.requiredFields", "Name, phone and position are required"));
       return;
     }
     setSubmitting(true);
@@ -86,9 +88,9 @@ export default function WorkersManagement() {
       setShowCreate(false);
       setForm({ name: "", phone: "", position: "butcher", startingSalary: "1000", monthlySalary: "20000", employmentDate: String(Date.now()) });
       load();
-      Alert.alert("Success", "Worker created");
-    } catch (e: any) {
-      Alert.alert("Failed", e?.message || "Create failed");
+      Alert.alert(t("workersPage.success", "Success"), t("workersPage.created", "Worker created"));
+    } catch {
+      Alert.alert(t("workersPage.failed", "Failed"), t("workersPage.createFailed", "Create failed"));
     } finally {
       setSubmitting(false);
     }
@@ -98,12 +100,13 @@ export default function WorkersManagement() {
     if (!detail) return;
     try {
       await updateWorker(detail.id, { phone: editForm.phone.trim() || undefined, position: editForm.position.trim() || undefined, monthlySalary: editForm.monthlySalary ? Number(editForm.monthlySalary) : undefined });
-      Alert.alert("Success", "Worker updated");
+      Alert.alert(t("workersPage.success", "Success"), t("workersPage.updated", "Worker updated"));
+      setEditing(false);
       load();
       const updated = await getWorkers().then((ws) => ws.find((x: any) => x.id === detail.id));
       if (updated) setDetail(updated);
-    } catch (e: any) {
-      Alert.alert("Failed", e?.message || "Edit failed");
+    } catch {
+      Alert.alert(t("workersPage.failed", "Failed"), t("workersPage.editFailed", "Edit failed"));
     }
   };
 
@@ -111,58 +114,72 @@ export default function WorkersManagement() {
     if (!detail) return;
     const amt = Number(bonusForm.amount);
     if (!Number.isFinite(amt) || amt <= 0) {
-      Alert.alert("Invalid", "Amount must be >0");
+      Alert.alert(t("workersPage.invalid", "Invalid"), t("workersPage.amountInvalid", "Amount must be greater than 0"));
       return;
     }
     try {
       await bonusAbsence(detail.id, { type, amount: amt, note: bonusForm.note.trim() || undefined });
-      Alert.alert("Success", `${type} recorded`);
+      Alert.alert(t("workersPage.success", "Success"), type === "bonus" ? t("workersPage.bonusRecorded", "Bonus recorded") : t("workersPage.absenceRecorded", "Absence recorded"));
       setBonusForm({ amount: "", note: "" });
       const [events] = await Promise.all([getWorkerFinancialEvents(detail.id).catch(() => [])]);
       setHistory((h) => ({ ...h, events }));
       load();
-    } catch (e: any) {
-      Alert.alert("Failed", e?.message || `${type} failed`);
+    } catch {
+      Alert.alert(t("workersPage.failed", "Failed"), t("workersPage.bonusFailed", "Could not record worker event"));
     }
   };
 
   const handleArchive = async (w: any) => {
-    Alert.alert("Archive Worker", `Archive ${w.name}? Balance must be 0 (currently ${w.balance}).`, [
-      { text: "Cancel", style: "cancel" },
+    const confirmation = t("workersPage.archiveConfirm", "Archive {name}? Balance must be 0 (currently {balance}).")
+      .replace("{name}", String(w.name))
+      .replace("{balance}", String(w.balance));
+    Alert.alert(t("workersPage.archiveTitle", "Archive worker"), confirmation, [
+      { text: t("workersPage.cancel", "Cancel"), style: "cancel" },
       {
-        text: "Archive",
+        text: t("workersPage.archiveButton", "Archive"),
         style: "destructive",
         onPress: async () => {
           try {
             await archiveWorker(w.id);
-            Alert.alert("Archived", "Worker archived");
+            Alert.alert(t("workersPage.archived", "Worker archived"));
             load();
             setSelected(null);
-          } catch (e: any) {
-            Alert.alert("Failed", e?.message || "Archive failed");
+          } catch {
+            Alert.alert(t("workersPage.failed", "Failed"), t("workersPage.archiveFailed", "Archive failed"));
           }
         },
       },
     ]);
   };
 
-  if (loading) return <Loading message="Loading workers..." />;
-  if (error && workers.length === 0) return <ErrorState title="Could not load workers" message={error} onRetry={load} />;
+  const handleReactivate = async () => {
+    if (!detail) return;
+    try {
+      await reactivateWorker(detail.id);
+      await load();
+      setSelected(null);
+    } catch {
+      Alert.alert(t("workersPage.failed", "Failed"), t("workersPage.reactivateFailed", "Could not reactivate worker"));
+    }
+  };
+
+  if (loading) return <Loading message={t("workersPage.loading", "Loading workers...")} />;
+  if (error && workers.length === 0) return <ErrorState title={t("workersPage.couldNotLoad", "Could not load workers")} message={t(error)} onRetry={load} />;
 
   return (
     <Screen padded={false}>
       <View style={{ padding: 16, backgroundColor: theme.colors.background }}>
-        <Text style={[styles.title, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>Workers</Text>
-        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{workers.length} workers • balance, salary, requests</Text>
+        <Text style={[styles.title, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{t("workersPage.title", "Workers")}</Text>
+        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("workersPage.subtitle", "{count} workers • balances, salaries and requests").replace("{count}", String(workers.length))}</Text>
         <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
           <View style={{ flex: 1 }}>
-            <SearchField value={search} onChangeText={setSearch} placeholder="Search name or phone" />
+            <SearchField value={search} onChangeText={setSearch} placeholder={t("workersPage.search", "Search name or phone")} />
           </View>
-          <Button title="+ New" onPress={() => setShowCreate(true)} testID="worker-create-open" />
+          <Button title={t("workersPage.newButton", "+ New")} onPress={() => setShowCreate(true)} testID="worker-create-open" />
         </View>
         {error ? (
           <View style={{ marginTop: 8 }}>
-            <ErrorState title="Error" message={error} onRetry={load} />
+            <ErrorState title={t("workersPage.error", "Error")} message={t(error)} onRetry={load} />
           </View>
         ) : null}
       </View>
@@ -171,7 +188,7 @@ export default function WorkersManagement() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ padding: 16, paddingTop: 0 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
-        ListEmptyComponent={<Empty title="No workers" message={search ? "No matching workers" : "No workers yet"} />}
+        ListEmptyComponent={<Empty title={t("workersPage.noWorkers", "No workers")} message={search ? t("workersPage.noMatchingWorkers", "No matching workers") : t("workersPage.noWorkersYet", "No workers yet")} />}
         renderItem={({ item }) => (
           <Pressable onPress={() => openDetail(item)} style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -179,76 +196,79 @@ export default function WorkersManagement() {
               <StatusBadge status={item.status} />
             </View>
             <Text style={[styles.sub, { color: theme.colors.textSecondary }]}>{item.position} • {item.phone}</Text>
-            <Text style={[styles.balance, { color: theme.colors.primary }]}>{formatCurrency(item.balance, "DA")} • Salary {formatCurrency(item.monthlySalary, "DA")}</Text>
+            <Text style={[styles.balance, { color: theme.colors.primary }]}>{formatCurrency(item.balance, "DA")} • {t("workersPage.salary", "Salary")} {formatCurrency(item.monthlySalary, "DA")}</Text>
           </Pressable>
         )}
       />
       {/* Create */}
-      <AppModal visible={showCreate} onClose={() => setShowCreate(false)} title="New Worker">
+      <AppModal visible={showCreate} onClose={() => setShowCreate(false)} title={t("workersPage.createTitle", "New worker")}>
         <View style={{ gap: 12 }}>
-          <TextInput placeholder="Name *" value={form.name} onChangeText={(v) => setForm({ ...form, name: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="worker-name-input" />
-          <TextInput placeholder="Phone *" value={form.phone} onChangeText={(v) => setForm({ ...form, phone: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="worker-phone-input" />
-          <TextInput placeholder="Position *" value={form.position} onChangeText={(v) => setForm({ ...form, position: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} />
-          <TextInput placeholder="Starting Salary" value={form.startingSalary} onChangeText={(v) => setForm({ ...form, startingSalary: v })} keyboardType="numeric" style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} />
-          <TextInput placeholder="Monthly Salary" value={form.monthlySalary} onChangeText={(v) => setForm({ ...form, monthlySalary: v })} keyboardType="numeric" style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} />
-          <Button title={submitting ? "Creating..." : "Create Worker"} onPress={handleCreate} loading={submitting} testID="worker-create-submit" />
-          <Button title="Cancel" variant="secondary" onPress={() => setShowCreate(false)} />
+          <TextInput placeholder={t("workersPage.nameRequired", "Name *")} value={form.name} onChangeText={(v) => setForm({ ...form, name: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="worker-name-input" />
+          <TextInput placeholder={t("workersPage.phoneRequired", "Phone *")} value={form.phone} onChangeText={(v) => setForm({ ...form, phone: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="worker-phone-input" />
+          <TextInput placeholder={t("workersPage.positionRequired", "Position *")} value={form.position} onChangeText={(v) => setForm({ ...form, position: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} />
+          <TextInput placeholder={t("workersPage.startingSalary", "Starting salary")} value={form.startingSalary} onChangeText={(v) => setForm({ ...form, startingSalary: v })} keyboardType="numeric" style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} />
+          <TextInput placeholder={t("workersPage.monthlySalary", "Monthly salary")} value={form.monthlySalary} onChangeText={(v) => setForm({ ...form, monthlySalary: v })} keyboardType="numeric" style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} />
+          <Button title={submitting ? t("workersPage.creating", "Creating...") : t("workersPage.createButton", "Create worker")} onPress={handleCreate} loading={submitting} testID="worker-create-submit" />
+          <Button title={t("workersPage.cancel", "Cancel")} variant="secondary" onPress={() => setShowCreate(false)} />
         </View>
       </AppModal>
       {/* Detail */}
-      <AppModal visible={!!selected} onClose={() => setSelected(null)} title={detail ? detail.name : "Worker Detail"}>
+      <AppModal visible={!!selected} onClose={() => setSelected(null)} title={detail ? detail.name : t("workersPage.workerDetail", "Worker detail")}>
         {detail ? (
           <ScrollView contentContainerStyle={{ gap: 12 }}>
             <Text style={[styles.name, { color: theme.colors.text }]}>{detail.name}</Text>
             <Text style={[styles.sub, { color: theme.colors.textSecondary }]}>{detail.position} • {detail.phone}</Text>
-            <Text style={[styles.balance, { color: theme.colors.primary }]}>{formatCurrency(detail.balance, "DA")} balance • {formatCurrency(detail.monthlySalary, "DA")} monthly</Text>
+            <Text style={[styles.balance, { color: theme.colors.primary }]}>{formatCurrency(detail.balance, "DA")} {t("workersPage.balance", "Balance")} • {formatCurrency(detail.monthlySalary, "DA")} {t("workersPage.monthly", "monthly")}</Text>
             <StatusBadge status={detail.status} />
             <View style={{ flexDirection: "row", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-              <Button title="Edit" onPress={() => {}} testID="worker-detail-edit" />
-              <Button title={detail.status === "active" ? "Archive" : "Reactivate"} variant="secondary" onPress={() => (detail.status === "active" ? handleArchive(detail) : reactivateWorker(detail.id).then(load).catch((e) => Alert.alert("Failed", e.message)))} />
+              <Button title={editing ? t("workersPage.cancelEdit", "Cancel edit") : t("workersPage.edit", "Edit")} onPress={() => {
+                if (editing) setEditForm({ phone: detail.phone || "", position: detail.position || "", monthlySalary: String(detail.monthlySalary || "") });
+                setEditing((current) => !current);
+              }} testID="worker-detail-edit" />
+              <Button title={detail.status === "active" ? t("workersPage.archiveButton", "Archive") : t("workersPage.reactivate", "Reactivate")} variant="secondary" onPress={() => (detail.status === "active" ? handleArchive(detail) : handleReactivate())} />
             </View>
             {/* Edit Form */}
-            <View style={[styles.section, { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceHover }]}>
-              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Edit Worker</Text>
-              <TextInput placeholder="Phone" value={editForm.phone} onChangeText={(v) => setEditForm({ ...editForm, phone: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="worker-edit-phone" />
-              <TextInput placeholder="Position" value={editForm.position} onChangeText={(v) => setEditForm({ ...editForm, position: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text, marginTop: 8 }]} placeholderTextColor={theme.colors.textTertiary} />
-              <TextInput placeholder="Monthly Salary" value={editForm.monthlySalary} onChangeText={(v) => setEditForm({ ...editForm, monthlySalary: v })} keyboardType="numeric" style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text, marginTop: 8 }]} placeholderTextColor={theme.colors.textTertiary} />
+            {editing ? <View style={[styles.section, { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceHover }]}>
+              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{t("workersPage.editWorker", "Edit worker")}</Text>
+              <TextInput placeholder={t("workersPage.phoneRequired", "Phone")} value={editForm.phone} onChangeText={(v) => setEditForm({ ...editForm, phone: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="worker-edit-phone" />
+              <TextInput placeholder={t("workersPage.positionRequired", "Position")} value={editForm.position} onChangeText={(v) => setEditForm({ ...editForm, position: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text, marginTop: 8 }]} placeholderTextColor={theme.colors.textTertiary} />
+              <TextInput placeholder={t("workersPage.monthlySalary", "Monthly salary")} value={editForm.monthlySalary} onChangeText={(v) => setEditForm({ ...editForm, monthlySalary: v })} keyboardType="numeric" style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text, marginTop: 8 }]} placeholderTextColor={theme.colors.textTertiary} />
               <View style={{ marginTop: 8 }}>
-                <Button title="Save Edit" onPress={handleEdit} testID="worker-edit-save" />
+                <Button title={t("workersPage.saveEdit", "Save edit")} onPress={handleEdit} testID="worker-edit-save" />
               </View>
-            </View>
+            </View> : null}
             {/* Bonus/Absence */}
             <View style={[styles.section, { borderColor: theme.colors.border, backgroundColor: theme.colors.surfaceHover }]}>
-              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Bonus / Absence</Text>
-              <TextInput placeholder="Amount" value={bonusForm.amount} onChangeText={(v) => setBonusForm({ ...bonusForm, amount: v })} keyboardType="numeric" style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="worker-bonus-amount" />
-              <TextInput placeholder="Note (optional)" value={bonusForm.note} onChangeText={(v) => setBonusForm({ ...bonusForm, note: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text, marginTop: 8 }]} placeholderTextColor={theme.colors.textTertiary} />
+              <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>{t("workersPage.bonusAbsence", "Bonus / absence")}</Text>
+              <TextInput placeholder={t("workersPage.amount", "Amount")} value={bonusForm.amount} onChangeText={(v) => setBonusForm({ ...bonusForm, amount: v })} keyboardType="numeric" style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="worker-bonus-amount" />
+              <TextInput placeholder={t("workersPage.optionalNote", "Note (optional)")} value={bonusForm.note} onChangeText={(v) => setBonusForm({ ...bonusForm, note: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text, marginTop: 8 }]} placeholderTextColor={theme.colors.textTertiary} />
               <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
-                <Button title="Add Bonus" onPress={() => handleBonus("bonus")} testID="worker-bonus-submit" />
-                <Button title="Absence" variant="secondary" onPress={() => handleBonus("absence")} testID="worker-absence-submit" />
+                <Button title={t("workersPage.addBonus", "Add bonus")} onPress={() => handleBonus("bonus")} testID="worker-bonus-submit" />
+                <Button title={t("workersPage.absence", "Absence")} variant="secondary" onPress={() => handleBonus("absence")} testID="worker-absence-submit" />
               </View>
             </View>
             {/* History Tabs */}
             <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
-              {(["events", "activities", "requests"] as const).map((t) => (
-                <Pressable key={t} onPress={() => setHistoryTab(t)} style={[styles.chip, { borderColor: historyTab === t ? theme.colors.primary : theme.colors.border, backgroundColor: historyTab === t ? theme.colors.primarySoft : theme.colors.surface }]}>
-                  <Text style={[styles.chipText, { color: historyTab === t ? theme.colors.primary : theme.colors.textSecondary }]}>{t}</Text>
+              {(["events", "activities", "requests"] as const).map((tab) => (
+                <Pressable key={tab} onPress={() => setHistoryTab(tab)} style={[styles.chip, { borderColor: historyTab === tab ? theme.colors.primary : theme.colors.border, backgroundColor: historyTab === tab ? theme.colors.primarySoft : theme.colors.surface }]}>
+                  <Text style={[styles.chipText, { color: historyTab === tab ? theme.colors.primary : theme.colors.textSecondary }]}>{tab === "events" ? t("workersPage.financialEvents", "Financial events") : tab === "activities" ? t("workersPage.activities", "Activities") : t("workersPage.requests", "Requests")}</Text>
                 </Pressable>
               ))}
             </View>
             {historyTab === "events" ? (
               <View>
-                {history.events.length === 0 ? <Text style={{ color: theme.colors.textTertiary, fontSize: 12, marginTop: 8 }}>No financial events</Text> : history.events.slice(0, 10).map((e: any) => <Text key={e.id} style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{e.type} {formatCurrency(e.amount, "DA")} • {e.note || ""} • {formatDateTime(e.createdAt, "en")}</Text>)}
+                {history.events.length === 0 ? <Text style={{ color: theme.colors.textTertiary, fontSize: 12, marginTop: 8 }}>{t("workersPage.noFinancialEvents", "No financial events")}</Text> : history.events.slice(0, 10).map((e: any) => <Text key={e.id} style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{e.type} {formatCurrency(e.amount, "DA")} • {e.note || ""} • {formatDateTime(e.createdAt, lang)}</Text>)}
               </View>
             ) : historyTab === "activities" ? (
               <View>
-                {history.activities.length === 0 ? <Text style={{ color: theme.colors.textTertiary, fontSize: 12, marginTop: 8 }}>No activities</Text> : history.activities.slice(0, 10).map((a: any) => <Text key={a.id} style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{a.action} • {a.details || ""}</Text>)}
+                {history.activities.length === 0 ? <Text style={{ color: theme.colors.textTertiary, fontSize: 12, marginTop: 8 }}>{t("workersPage.noActivities", "No activities")}</Text> : history.activities.slice(0, 10).map((a: any) => <Text key={a.id} style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{a.action} • {a.details || ""}</Text>)}
               </View>
             ) : (
               <View>
-                {history.requests.length === 0 ? <Text style={{ color: theme.colors.textTertiary, fontSize: 12, marginTop: 8 }}>No requests</Text> : history.requests.slice(0, 10).map((r: any) => <Text key={r.id} style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{r.type} {r.amount ? formatCurrency(r.amount, "DA") : ""} • {r.status}</Text>)}
+                {history.requests.length === 0 ? <Text style={{ color: theme.colors.textTertiary, fontSize: 12, marginTop: 8 }}>{t("workersPage.noRequests", "No requests")}</Text> : history.requests.slice(0, 10).map((r: any) => <Text key={r.id} style={{ color: theme.colors.textSecondary, fontSize: 12, marginTop: 4 }}>{r.type} {r.amount ? formatCurrency(r.amount, "DA") : ""} • {t(`common.statuses.${String(r.status || "").toLowerCase()}`, String(r.status || "").replace(/_/g, " "))}</Text>)}
               </View>
             )}
-            <Button title="Close" variant="secondary" onPress={() => setSelected(null)} />
+            <Button title={t("workersPage.close", "Close")} variant="secondary" onPress={() => setSelected(null)} />
           </ScrollView>
         ) : null}
       </AppModal>

@@ -17,6 +17,7 @@ import { chatService, messagePreview, type Conversation, type Message, type Chat
 import { connectChatSocket, getChatSocket } from "../../../src/services/chat-socket.service";
 import { Search, MessagesSquare, Send, Pin, MoreVertical, LogOut, Users, UserPlus, X, CornerUpLeft, Handshake, CheckCheck, Edit3, Trash2, Eye, Clock, AlertTriangle, Paperclip } from "lucide-react";
 import styles from "./page.module.css";
+import { rvbActivityLabel, rvbLabel } from "../../../src/lib/rvb-labels";
 
 const TR: Record<Language, any> = {
   en: {
@@ -124,6 +125,10 @@ const TR: Record<Language, any> = {
     groupFallback: "Group",
     officialChat: "Official Chat",
     directMessage: "Direct Message",
+    you: "You",
+    me: "Me",
+    roleUnknown: "Member",
+    byActor: "by",
     hide: "Hide",
     view: "View",
   },
@@ -232,6 +237,10 @@ const TR: Record<Language, any> = {
     groupFallback: "Groupe",
     officialChat: "Discussion officielle",
     directMessage: "Message direct",
+    you: "Vous",
+    me: "Moi",
+    roleUnknown: "Membre",
+    byActor: "par",
     hide: "Masquer",
     view: "Voir",
   },
@@ -340,6 +349,10 @@ const TR: Record<Language, any> = {
     groupFallback: "مجموعة",
     officialChat: "محادثة رسمية",
     directMessage: "رسالة مباشرة",
+    you: "أنت",
+    me: "أنا",
+    roleUnknown: "عضو",
+    byActor: "بواسطة",
     hide: "إخفاء",
     view: "عرض",
   },
@@ -1040,7 +1053,7 @@ function ChatsInner() {
                               const el = document.getElementById(`msg-${m.replyToMessageId}`);
                               el?.scrollIntoView({ behavior: "smooth", block: "center" });
                             }}>
-                              <strong>{replyOrig ? (replyOrig.senderAccountId === myId ? "You" : (selectedConv.participants as any[]).find((p: any) => p.accountId === replyOrig.senderAccountId)?.account?.displayName || t.deletedAccount) : "…"}: </strong>
+                              <strong>{replyOrig ? (replyOrig.senderAccountId === myId ? t.you : (selectedConv.participants as any[]).find((p: any) => p.accountId === replyOrig.senderAccountId)?.account?.displayName || t.deletedAccount) : "…"}: </strong>
                               {replyOrig ? (replyOrig.isDeleted ? t.deleted : messagePreview(replyOrig.content, replyOrig.attachments) || t.deleted) : t.deleted}
                             </div>
                           )}
@@ -1119,7 +1132,7 @@ function ChatsInner() {
                             {isManager && <button className={styles.secondaryButton} style={{ minHeight: 24, padding: "0 6px", fontSize: 11 }} onClick={() => void handleAudit(m)}><Eye size={10} />{t.audit}</button>}
                           </div>
                         </div>
-                        {isMe && <span className={styles.messageAvatar} style={{ background: "var(--accent)", color: "#fff" }}>{initials(user?.displayName || "Me")}</span>}
+                        {isMe && <span className={styles.messageAvatar} style={{ background: "var(--accent)", color: "#fff" }}>{initials(user?.displayName || t.me)}</span>}
                       </div>
                     );
                   })}
@@ -1211,7 +1224,7 @@ function ChatsInner() {
                 <div className={styles.memberRow} style={{ flexDirection: "column", alignItems: "center", textAlign: "center" }}>
                   <span className={styles.convAvatar} style={{ width: 56, height: 56, flex: "0 0 56px", fontSize: 18 }}>{selectedConv.type === "group" ? <Users size={20} /> : initials(getConversationDisplayName(selectedConv, myId, t))}</span>
                   <strong style={{ fontSize: 14 }}>{getConversationDisplayName(selectedConv, myId, t)}</strong>
-                  <small style={{ color: "var(--muted)" }}>{selectedConv.isSystemManaged ? t.officialBadge : selectedConv.type}</small>
+                   <small style={{ color: "var(--muted)" }}>{selectedConv.isSystemManaged ? t.officialBadge : rvbLabel(selectedConv.type, lang)}</small>
                   {selectedConv.type === "group" && !selectedConv.isSystemManaged && (
                     <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
                       <button className={styles.secondaryButton} onClick={() => {
@@ -1230,7 +1243,7 @@ function ChatsInner() {
                         <span className={styles.memberAvatar}>{p.account?.profilePicture ? <img src={p.account.profilePicture} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : initials(p.account?.displayName || "?")}</span>
                         <span style={{ flex: 1, minWidth: 0 }}>
                           <strong style={{ display: "block", fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.account?.displayName || t.deletedAccount}</strong>
-                          <small dir="ltr" style={{ fontSize: 11, color: "var(--muted)" }}>@{p.account?.tag || "—"} · {p.role}</small>
+                          <small dir="ltr" style={{ fontSize: 11, color: "var(--muted)" }}>@{p.account?.tag || "—"} · {rvbLabel(p.role, lang)}</small>
                         </span>
                       </div>
                     ))}
@@ -1306,7 +1319,7 @@ function ChatsInner() {
               {filteredDir.length === 0 ? <div className={styles.emptyState}>{t.noDirectory}</div> : filteredDir.map((a) => (
                 <div key={a.id} className={styles.convItem} onClick={() => void openDM(a.id)}>
                   <span className={styles.convAvatar}>{a.profilePicture ? <img src={a.profilePicture} alt="" /> : initials(a.displayName)}</span>
-                  <span className={styles.convMeta}><span className={styles.convName}>{a.displayName}</span><span className={styles.convPreview} dir="ltr">@{a.tag} · {a.role}</span></span>
+                  <span className={styles.convMeta}><span className={styles.convName}>{a.displayName}</span><span className={styles.convPreview} dir="ltr">@{a.tag} · {(t as any)[a.role] ?? t.roleUnknown}</span></span>
                 </div>
               ))}
             </div>
@@ -1333,7 +1346,7 @@ function ChatsInner() {
                     <label key={a.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "8px 10px", borderBottom: "1px solid var(--border)", cursor: "pointer", background: selected ? "var(--accent-soft)" : undefined }}>
                       <input type="checkbox" checked={selected} onChange={(e) => setGroupMembers((prev) => e.target.checked ? [...prev, a.id] : prev.filter((x) => x !== a.id))} />
                       <span className={styles.convAvatar} style={{ width: 28, height: 28, flex: "0 0 28px" }}>{a.profilePicture ? <img src={a.profilePicture} alt="" /> : initials(a.displayName)}</span>
-                      <span style={{ flex: 1, minWidth: 0 }}><strong style={{ display: "block", fontSize: 12 }}>{a.displayName}</strong><small dir="ltr" style={{ fontSize: 11, color: "var(--muted)" }}>@{a.tag} · {a.role}</small></span>
+                      <span style={{ flex: 1, minWidth: 0 }}><strong style={{ display: "block", fontSize: 12 }}>{a.displayName}</strong><small dir="ltr" style={{ fontSize: 11, color: "var(--muted)" }}>@{a.tag} · {(t as any)[a.role] ?? t.roleUnknown}</small></span>
                     </label>
                   );
                 })}
@@ -1371,7 +1384,7 @@ function ChatsInner() {
             <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 6 }}>
               {(auditData.audits || []).map((a: any, i: number) => (
                 <div key={i} style={{ padding: 8, border: "1px solid var(--border)", borderRadius: 8, fontSize: 12 }}>
-                  <strong>{a.action}</strong> by {a.actorAccountId.slice(0, 8)} at {formatDateShort(a.createdAt, lang)}
+                   <strong>{rvbActivityLabel(a.action, lang)}</strong> {t.byActor} {a.actorAccountId.slice(0, 8)} · {formatDateShort(a.createdAt, lang)}
                   <div style={{ color: "var(--muted)", marginTop: 4 }}>{a.previousContent ? `prev: ${a.previousContent.slice(0, 80)}` : ""} {a.newContent ? `→ ${a.newContent.slice(0, 80)}` : ""} {a.contentSnapshot ? a.contentSnapshot.slice(0, 80) : ""}</div>
                 </div>
               ))}

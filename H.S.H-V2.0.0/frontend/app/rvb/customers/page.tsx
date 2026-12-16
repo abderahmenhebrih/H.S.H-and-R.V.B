@@ -7,8 +7,9 @@ import RvbShell from "../../../src/components/rvb/RvbShell";
 import StyledSelect from "../../../src/components/common/StyledSelect";
 import { rvbUiPreferencesService, RVB_UI_PREFERENCES_EVENT } from "@/src/services/rvb-ui-preferences.service";
 import { resolveRvbError } from "@/src/lib/rvb-errors";
-import { DEFAULT_SETTINGS, formatCurrency } from "../../../src/lib/settings";
+import { DEFAULT_SETTINGS, formatCurrency as formatCurrencyBase } from "../../../src/lib/settings";
 import { exactNumberLabel, formatCompactNumber, formatCompactCurrency } from "../../../src/lib/compact-number";
+import { rvbLabel } from "../../../src/lib/rvb-labels";
 import type { Settings, Language } from "../../../src/types/settings/settings";
 import { rvbCustomerService } from "../../../src/services/rvb-customer.service";
 import { rvbConfigService } from "../../../src/services/rvb-config.service";
@@ -221,6 +222,7 @@ function RvbCustomersInner() {
 
   const lang = (settings.language as Language) || "en";
   const t = (TR as any)[lang] ?? TR.en;
+  const formatCurrency = (amount: number, currency: any) => formatCurrencyBase(amount, currency, lang);
   const isRtl = lang === "ar";
   const { user } = useRvbAuth();
   const isManager = user?.role === "manager" || user?.role === "supervisor";
@@ -707,7 +709,7 @@ function RvbCustomersInner() {
                     <span className={styles.identityAvatar} aria-hidden="true">{initials(details.name)}</span>
                     <span className={styles.identityInfo}>
                       <strong>{details.name}</strong>
-                      <small dir="ltr" style={{ color: "var(--muted)", fontSize: 12 }}>{details.phone} · {details.type}</small>
+                      <small dir="ltr" style={{ color: "var(--muted)", fontSize: 12 }}>{details.phone} · {rvbLabel(details.type, lang)}</small>
                       <span className={`${styles.badge} ${styles.badgeStatusActive}`} style={{ alignSelf: "flex-start", marginTop: 4 }}>{formatCurrency(Number(details.balance), settings.currency as any)}</span>
                     </span>
                   </div>
@@ -716,7 +718,7 @@ function RvbCustomersInner() {
                     <div className={styles.detailGrid}>
                       <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.name}</span><span className={styles.detailValue}>{details.name}</span></div>
                       <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.phone}</span><span className={styles.detailValue} dir="ltr">{details.phone}</span></div>
-                      <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.type}</span><span className={styles.detailValue}>{details.type}</span></div>
+                      <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.type}</span><span className={styles.detailValue}>{rvbLabel(details.type, lang)}</span></div>
                       {details.email && <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.email}</span><span className={styles.detailValue} dir="ltr">{details.email}</span></div>}
                       {details.address && <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.address}</span><span className={styles.detailValue}>{details.address}</span></div>}
                       <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.balance}</span><span className={styles.detailValue} style={{ fontWeight: 800 }}>{formatCurrency(Number(details.balance), settings.currency as any)}</span></div>
@@ -803,12 +805,12 @@ function RvbCustomersInner() {
                             <strong style={{ display: "block", fontSize: 13 }}>{acc.displayName}</strong>
                             <small style={{ color: "var(--muted)", fontFamily: "ui-monospace", fontSize: 11 }} dir="ltr">@{acc.tag}</small>
                           </span>
-                          <span className={`${styles.badge} ${styles.badgeRole}`}>{(t as any).roles[acc.role] ?? acc.role}</span>
+                          <span className={`${styles.badge} ${styles.badgeRole}`}>{rvbLabel(acc.role, lang)}</span>
                         </div>
                         <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
-                          <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.roleLabel}</span><span className={styles.detailValue}>{acc.role}</span></div>
-                          <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.statusLabel}</span><span className={`${styles.badge} ${acc.status === "active" ? styles.badgeStatusActive : acc.status === "archived" ? styles.badgeStatusArchived : styles.badgeStatusDisabled}`}>{acc.status}</span></div>
-                          <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.onboardingLabel}</span><span className={`${styles.badge} ${acc.onboardingStatus === "pending" ? styles.badgeOnboardingPending : styles.badgeOnboardingComplete}`}>{acc.onboardingStatus}</span></div>
+                          <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.roleLabel}</span><span className={styles.detailValue}>{rvbLabel(acc.role, lang)}</span></div>
+                          <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.statusLabel}</span><span className={`${styles.badge} ${acc.status === "active" ? styles.badgeStatusActive : acc.status === "archived" ? styles.badgeStatusArchived : styles.badgeStatusDisabled}`}>{rvbLabel(acc.status, lang)}</span></div>
+                          <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.onboardingLabel}</span><span className={`${styles.badge} ${acc.onboardingStatus === "pending" ? styles.badgeOnboardingPending : styles.badgeOnboardingComplete}`}>{rvbLabel(acc.onboardingStatus, lang)}</span></div>
                           <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.lastLoginLabel}</span><span className={styles.detailValue}>{acc.lastLoginAt ? formatDate(acc.lastLoginAt, lang) : "—"}</span></div>
                           <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.passwordLabel}</span><span className={styles.detailValue}>{(acc as any).mustChangePassword ? t.details.mustChange : t.details.configured}</span></div>
                         </div>
@@ -872,7 +874,7 @@ function RvbCustomersInner() {
                       <strong style={{ display: "block", fontSize: 12, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{acc.displayName}</strong>
                       <small style={{ color: "var(--muted)", fontFamily: "ui-monospace", fontSize: 11 }} dir="ltr">@{acc.tag}</small>
                     </span>
-                    <span className={`${styles.badge} ${styles.badgeRole}`} style={{ fontSize: 10 }}>{acc.role}</span>
+                    <span className={`${styles.badge} ${styles.badgeRole}`} style={{ fontSize: 10 }}>{rvbLabel(acc.role, lang)}</span>
                   </button>
                 ))}
               </div>

@@ -16,6 +16,10 @@ async function loginAsManager(page: Page) {
   if (page.url().includes("/rvb/login")) {
     await page.locator("#rvb-tag-input").fill(TAG);
     await page.locator("#rvb-password-input").fill(PASSWORD);
+    const meResponsePromise = page.waitForResponse(
+      (response) => new URL(response.url()).pathname === "/api/rvb/auth/me" && response.request().method() === "GET",
+      { timeout: 30000 },
+    );
     const loginBtn = page.getByRole("button", { name: /log in|sign in|تسجيل الدخول|connexion/i }).first();
     if ((await loginBtn.count()) > 0) {
       await loginBtn.click();
@@ -32,6 +36,9 @@ async function loginAsManager(page: Page) {
       },
       { timeout: 30000 },
     );
+    const meResponse = await meResponsePromise;
+    expect(meResponse.status()).toBe(200);
+    expect((await meResponse.json()).account.role).toBe("manager");
   }
 }
 

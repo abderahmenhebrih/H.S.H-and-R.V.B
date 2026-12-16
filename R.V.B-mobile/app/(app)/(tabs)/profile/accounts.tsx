@@ -11,11 +11,11 @@ import { AppModal, ConfirmModal } from "@/components/common/Modal";
 import { useTheme } from "@/theme/useTheme";
 import { getAccounts, createAccount, archiveAccount, reactivateAccount, getLinkable } from "@/services/management.service";
 import { api } from "@/api/client";
-import { isRTL } from "@/i18n";
+import { useLanguage } from "@/i18n";
 
 export default function AccountsScreen() {
   const { theme } = useTheme();
-  const rtl = isRTL();
+  const { t, isRTL: rtl } = useLanguage();
   const [accounts, setAccounts] = useState<any[]>([]);
   const [filtered, setFiltered] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,8 +37,8 @@ export default function AccountsScreen() {
       setAccounts(data);
       setFiltered(data);
     } catch (e: any) {
-      if (e?.code === "RVB_FORBIDDEN") setError("Forbidden: Manager only");
-      else setError(e?.message || "Failed to load accounts");
+      if (e?.code === "RVB_FORBIDDEN") setError("accountsPage.forbidden");
+      else setError("accountsPage.couldNotLoad");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -66,16 +66,16 @@ export default function AccountsScreen() {
 
   const handleCreate = async () => {
     if (!form.tag.trim() || !form.displayName.trim() || !form.role.trim() || !form.password.trim()) {
-      Alert.alert("Invalid", "Tag, displayName, role, password required");
+      Alert.alert(t("accountsPage.invalid", "Invalid"), t("accountsPage.requiredFields", "Tag, display name, role and password are required"));
       return;
     }
     if (form.password !== form.confirmPassword) {
-      Alert.alert("Invalid", "Passwords do not match");
+      Alert.alert(t("accountsPage.invalid", "Invalid"), t("accountsPage.passwordMismatch", "Passwords do not match"));
       return;
     }
     const needsLink = form.role === "worker" || form.role === "supplier" || form.role === "customer" || form.role === "supervisor";
     if (needsLink && !form.linkedEntityId) {
-      Alert.alert("Invalid", "Linked worker is required for this role");
+      Alert.alert(t("accountsPage.invalid", "Invalid"), t("accountsPage.linkedRequired", "A linked entity is required for this role"));
       return;
     }
     setSubmitting(true);
@@ -91,27 +91,27 @@ export default function AccountsScreen() {
       setShowCreate(false);
       setForm({ tag: "", displayName: "", role: "worker", password: "", confirmPassword: "", linkedEntityType: "", linkedEntityId: "" });
       load();
-      Alert.alert("Success", "Account created");
-    } catch (e: any) {
-      Alert.alert("Failed", e?.message || "Create failed");
+      Alert.alert(t("accountsPage.success", "Success"), t("accountsPage.created", "Account created"));
+    } catch {
+      Alert.alert(t("accountsPage.failed", "Failed"), t("accountsPage.createFailed", "Create failed"));
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleArchive = async (acc: any) => {
-    Alert.alert("Archive Account", `Archive @${acc.tag}?`, [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("accountsPage.archiveTitle", "Archive account"), t("accountsPage.archiveConfirm", "Archive @{tag}?").replace("{tag}", String(acc.tag)), [
+      { text: t("accountsPage.cancel", "Cancel"), style: "cancel" },
       {
-        text: "Archive",
+        text: t("accountsPage.archiveButton", "Archive"),
         style: "destructive",
         onPress: async () => {
           try {
             await archiveAccount(acc.id);
-            Alert.alert("Archived", "Account archived");
+            Alert.alert(t("accountsPage.archived", "Account archived"));
             load();
-          } catch (e: any) {
-            Alert.alert("Failed", e?.message || "Archive failed");
+          } catch {
+            Alert.alert(t("accountsPage.failed", "Failed"), t("accountsPage.archiveFailed", "Archive failed"));
           }
         },
       },
@@ -120,47 +120,47 @@ export default function AccountsScreen() {
   const handleReactivate = async (acc: any) => {
     try {
       await reactivateAccount(acc.id);
-      Alert.alert("Reactivated", "Account reactivated");
+      Alert.alert(t("accountsPage.reactivated", "Account reactivated"));
       load();
-    } catch (e: any) {
-      Alert.alert("Failed", e?.message || "Reactivate failed");
+    } catch {
+      Alert.alert(t("accountsPage.failed", "Failed"), t("accountsPage.reactivateFailed", "Reactivate failed"));
     }
   };
   const handleSetPassword = async () => {
     if (!selected) return;
     if (!pwdForm.password || pwdForm.password !== pwdForm.confirmPassword) {
-      Alert.alert("Invalid", "Passwords do not match");
+      Alert.alert(t("accountsPage.invalid", "Invalid"), t("accountsPage.passwordMismatch", "Passwords do not match"));
       return;
     }
     try {
       await api.post(`/api/rvb/accounts/${selected.id}/set-initial-password`, { password: pwdForm.password, confirmPassword: pwdForm.confirmPassword });
-      Alert.alert("Success", "Password set");
+      Alert.alert(t("accountsPage.success", "Success"), t("accountsPage.passwordSet", "Password set"));
       setShowPassword(false);
       setPwdForm({ password: "", confirmPassword: "" });
       load();
-    } catch (e: any) {
-      Alert.alert("Failed", e?.message || "Set password failed");
+    } catch {
+      Alert.alert(t("accountsPage.failed", "Failed"), t("accountsPage.setPasswordFailed", "Set password failed"));
     }
   };
 
-  if (loading) return <Loading message="Loading accounts..." />;
-  if (error && accounts.length === 0) return <ErrorState title="Could not load accounts" message={error} onRetry={load} />;
+  if (loading) return <Loading message={t("accountsPage.loading", "Loading accounts...")} />;
+  if (error && accounts.length === 0) return <ErrorState title={t("accountsPage.couldNotLoad", "Could not load accounts")} message={t(error)} onRetry={load} />;
 
   return (
     <Screen padded={false}>
       <View style={[styles.header, { backgroundColor: theme.colors.background, padding: 16 }]}>
-        <Text style={[styles.title, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>Accounts & Access</Text>
-        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{accounts.length} accounts • @tag immutable</Text>
+        <Text style={[styles.title, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{t("accountsPage.title", "Accounts & access")}</Text>
+        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("accountsPage.subtitle", "{count} accounts • @tag is immutable").replace("{count}", String(accounts.length))}</Text>
         <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
           <View style={{ flex: 1 }}>
-            <SearchField value={search} onChangeText={setSearch} placeholder="Search by @tag, name or role" />
+            <SearchField value={search} onChangeText={setSearch} placeholder={t("accountsPage.search", "Search by @tag, name or role")} />
           </View>
-          <Button title="+ New" onPress={() => setShowCreate(true)} />
+          <Button title={t("accountsPage.newButton", "+ New")} onPress={() => setShowCreate(true)} />
         </View>
       </View>
       {error ? (
         <View style={{ margin: 16 }}>
-          <ErrorState title="Error" message={error} onRetry={load} />
+          <ErrorState title={t("accountsPage.error", "Error")} message={t(error)} onRetry={load} />
         </View>
       ) : null}
       <FlatList
@@ -168,7 +168,7 @@ export default function AccountsScreen() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ padding: 16, paddingTop: 0 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
-        ListEmptyComponent={<Empty title="No accounts" message={search ? "No matching accounts" : "No accounts found"} />}
+        ListEmptyComponent={<Empty title={t("accountsPage.noAccounts", "No accounts")} message={search ? t("accountsPage.noMatchingAccounts", "No matching accounts") : t("accountsPage.noAccountsFound", "No accounts found")} />}
         renderItem={({ item }) => (
           <Pressable onPress={() => setSelected(item)} style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -176,33 +176,33 @@ export default function AccountsScreen() {
               <StatusBadge status={item.status} />
             </View>
             <Text style={[styles.tag, { color: theme.colors.primary }]}>@{item.tag}</Text>
-            <Text style={[styles.role, { color: theme.colors.textSecondary }]}>{item.role} • onboarding {item.onboardingStatus}</Text>
+            <Text style={[styles.role, { color: theme.colors.textSecondary }]}>{t(`roles.${item.role}`, item.role)} • {t("profile.onboarding", "Onboarding").toLowerCase()} {t(`common.statuses.${String(item.onboardingStatus || "").toLowerCase()}`, String(item.onboardingStatus || ""))}</Text>
             {item.linkedEntityType ? (
-              <Text style={[styles.linked, { color: theme.colors.textSecondary }]}>Linked: {item.linkedEntityType} {item.linkedEntityDisplayName || item.linkedEntityId?.slice(0, 8) || "-"}</Text>
+              <Text style={[styles.linked, { color: theme.colors.textSecondary }]}>{t("accountsPage.linked", "Linked")}: {t(`roles.${item.linkedEntityType}`, item.linkedEntityType)} {item.linkedEntityDisplayName || item.linkedEntityId?.slice(0, 8) || "-"}</Text>
             ) : (
-              <Text style={[styles.linked, { color: theme.colors.textTertiary }]}>No linked entity</Text>
+              <Text style={[styles.linked, { color: theme.colors.textTertiary }]}>{t("accountsPage.noLinkedEntity", "No linked entity")}</Text>
             )}
-            <Text style={[styles.meta, { color: theme.colors.textTertiary }]}>Must change password: {item.mustChangePassword ? "Yes" : "No"}</Text>
+            <Text style={[styles.meta, { color: theme.colors.textTertiary }]}>{t("accountsPage.mustChangePassword", "Must change password")}: {item.mustChangePassword ? t("accountsPage.yes", "Yes") : t("accountsPage.no", "No")}</Text>
           </Pressable>
         )}
       />
       {/* Create Modal */}
-      <AppModal visible={showCreate} onClose={() => setShowCreate(false)} title="New Account">
+      <AppModal visible={showCreate} onClose={() => setShowCreate(false)} title={t("accountsPage.createTitle", "New account")}>
         <ScrollView contentContainerStyle={{ gap: 12 }}>
-          <TextInput placeholder="@tag (immutable, e.g. qa.tmp.mobile)" value={form.tag} onChangeText={(v) => setForm({ ...form, tag: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} autoCapitalize="none" testID="account-create-tag" />
-          <TextInput placeholder="Display Name" value={form.displayName} onChangeText={(v) => setForm({ ...form, displayName: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="account-create-displayName" />
+          <TextInput placeholder={t("accountsPage.tagPlaceholder", "@tag (immutable)")} value={form.tag} onChangeText={(v) => setForm({ ...form, tag: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} autoCapitalize="none" testID="account-create-tag" />
+          <TextInput placeholder={t("accountsPage.displayNamePlaceholder", "Display name")} value={form.displayName} onChangeText={(v) => setForm({ ...form, displayName: v })} style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="account-create-displayName" />
           <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
             {(["worker", "supplier", "customer", "supervisor", "manager"] as const).map((r) => (
               <Pressable key={r} onPress={() => setForm({ ...form, role: r })} style={[styles.chip, { borderColor: form.role === r ? theme.colors.primary : theme.colors.border, backgroundColor: form.role === r ? theme.colors.primarySoft : theme.colors.surface }]}>
-                <Text style={[styles.chipText, { color: form.role === r ? theme.colors.primary : theme.colors.textSecondary }]}>{r}</Text>
+                <Text style={[styles.chipText, { color: form.role === r ? theme.colors.primary : theme.colors.textSecondary }]}>{t(`roles.${r}`, r)}</Text>
               </Pressable>
             ))}
           </View>
-          <TextInput placeholder="Password" value={form.password} onChangeText={(v) => setForm({ ...form, password: v })} secureTextEntry style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="account-create-password" />
-          <TextInput placeholder="Confirm Password" value={form.confirmPassword} onChangeText={(v) => setForm({ ...form, confirmPassword: v })} secureTextEntry style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="account-create-confirm" />
+          <TextInput placeholder={t("accountsPage.passwordPlaceholder", "Password")} value={form.password} onChangeText={(v) => setForm({ ...form, password: v })} secureTextEntry style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="account-create-password" />
+          <TextInput placeholder={t("accountsPage.confirmPasswordPlaceholder", "Confirm password")} value={form.confirmPassword} onChangeText={(v) => setForm({ ...form, confirmPassword: v })} secureTextEntry style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="account-create-confirm" />
           {(form.role === "worker" || form.role === "supplier" || form.role === "customer" || form.role === "supervisor") && linkables.length > 0 ? (
             <View>
-              <Text style={[styles.label, { color: theme.colors.textSecondary }]}>Linkable {linkEntityType} (required)</Text>
+               <Text style={[styles.label, { color: theme.colors.textSecondary }]}>{t("accountsPage.linkableRequired", "Linkable {entityType} (required)").replace("{entityType}", t(`roles.${linkEntityType}`, linkEntityType))}</Text>
               <ScrollView style={{ maxHeight: 120, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 8, marginTop: 6 }}>
                 {linkables.map((e) => (
                   <Pressable key={e.id} onPress={() => setForm({ ...form, linkedEntityId: e.id })} style={[styles.linkableRow, { backgroundColor: form.linkedEntityId === e.id ? theme.colors.primarySoft : theme.colors.surface }]}>
@@ -212,35 +212,35 @@ export default function AccountsScreen() {
               </ScrollView>
             </View>
           ) : null}
-          <Button title={submitting ? "Creating..." : "Create Account"} onPress={handleCreate} loading={submitting} testID="account-create-submit" />
-          <Button title="Cancel" variant="secondary" onPress={() => setShowCreate(false)} />
+          <Button title={submitting ? t("accountsPage.creating", "Creating...") : t("accountsPage.createButton", "Create account")} onPress={handleCreate} loading={submitting} testID="account-create-submit" />
+          <Button title={t("accountsPage.cancel", "Cancel")} variant="secondary" onPress={() => setShowCreate(false)} />
         </ScrollView>
       </AppModal>
       {/* Detail Modal */}
-      <AppModal visible={!!selected} onClose={() => setSelected(null)} title={selected ? `@${selected.tag}` : "Account"}>
+      <AppModal visible={!!selected} onClose={() => setSelected(null)} title={selected ? `@${selected.tag}` : t("accountsPage.detailTitle", "Account")}>
         {selected ? (
           <View style={{ gap: 12 }}>
             <Text style={[styles.name, { color: theme.colors.text }]}>{selected.displayName}</Text>
-            <Text style={[styles.tag, { color: theme.colors.primary }]}>@{selected.tag} (immutable)</Text>
-            <Text style={[styles.role, { color: theme.colors.textSecondary }]}>Role: {selected.role}</Text>
-            <Text style={[styles.linked, { color: theme.colors.textSecondary }]}>Status: {selected.status}</Text>
-            <Text style={[styles.linked, { color: theme.colors.textSecondary }]}>Onboarding: {selected.onboardingStatus}</Text>
-            <Text style={[styles.linked, { color: theme.colors.textSecondary }]}>Must change password: {selected.mustChangePassword ? "Yes" : "No"}</Text>
-            {selected.linkedEntityType ? <Text style={[styles.linked, { color: theme.colors.textSecondary }]}>Linked: {selected.linkedEntityType} {selected.linkedEntityDisplayName || selected.linkedEntityId}</Text> : null}
+            <Text style={[styles.tag, { color: theme.colors.primary }]}>@{selected.tag} ({t("accountsPage.immutable", "immutable")})</Text>
+            <Text style={[styles.role, { color: theme.colors.textSecondary }]}>{t("accountsPage.roleLabel", "Role")}: {t(`roles.${selected.role}`, selected.role)}</Text>
+            <Text style={[styles.linked, { color: theme.colors.textSecondary }]}>{t("accountsPage.statusLabel", "Status")}: {t(`common.statuses.${String(selected.status || "").toLowerCase()}`, String(selected.status || ""))}</Text>
+            <Text style={[styles.linked, { color: theme.colors.textSecondary }]}>{t("accountsPage.onboardingLabel", "Onboarding")}: {t(`common.statuses.${String(selected.onboardingStatus || "").toLowerCase()}`, String(selected.onboardingStatus || ""))}</Text>
+            <Text style={[styles.linked, { color: theme.colors.textSecondary }]}>{t("accountsPage.mustChangePassword", "Must change password")}: {selected.mustChangePassword ? t("accountsPage.yes", "Yes") : t("accountsPage.no", "No")}</Text>
+            {selected.linkedEntityType ? <Text style={[styles.linked, { color: theme.colors.textSecondary }]}>{t("accountsPage.linked", "Linked")}: {t(`roles.${selected.linkedEntityType}`, selected.linkedEntityType)} {selected.linkedEntityDisplayName || selected.linkedEntityId}</Text> : null}
             <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-              {selected.status === "active" ? <Button title="Archive" variant="secondary" onPress={() => { setSelected(null); handleArchive(selected); }} /> : <Button title="Reactivate" onPress={() => { setSelected(null); handleReactivate(selected); }} />}
-              <Button title="Set Password" onPress={() => setShowPassword(true)} />
+              {selected.status === "active" ? <Button title={t("accountsPage.archiveButton", "Archive")} variant="secondary" onPress={() => { setSelected(null); handleArchive(selected); }} /> : <Button title={t("accountsPage.reactivate", "Reactivate")} onPress={() => { setSelected(null); handleReactivate(selected); }} />}
+              <Button title={t("accountsPage.setPassword", "Set password")} onPress={() => setShowPassword(true)} />
             </View>
-            <Button title="Close" variant="secondary" onPress={() => setSelected(null)} />
+            <Button title={t("accountsPage.close", "Close")} variant="secondary" onPress={() => setSelected(null)} />
           </View>
         ) : null}
       </AppModal>
-      <AppModal visible={showPassword} onClose={() => setShowPassword(false)} title="Set Initial Password">
+      <AppModal visible={showPassword} onClose={() => setShowPassword(false)} title={t("accountsPage.setInitialPassword", "Set initial password")}>
         <View style={{ gap: 12 }}>
-          <TextInput placeholder="New Password" value={pwdForm.password} onChangeText={(v) => setPwdForm({ ...pwdForm, password: v })} secureTextEntry style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="account-set-password" />
-          <TextInput placeholder="Confirm Password" value={pwdForm.confirmPassword} onChangeText={(v) => setPwdForm({ ...pwdForm, confirmPassword: v })} secureTextEntry style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="account-set-confirm" />
-          <Button title="Set Password" onPress={handleSetPassword} testID="account-set-submit" />
-          <Button title="Cancel" variant="secondary" onPress={() => setShowPassword(false)} />
+          <TextInput placeholder={t("accountsPage.newPassword", "New password")} value={pwdForm.password} onChangeText={(v) => setPwdForm({ ...pwdForm, password: v })} secureTextEntry style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="account-set-password" />
+          <TextInput placeholder={t("accountsPage.confirmPasswordPlaceholder", "Confirm password")} value={pwdForm.confirmPassword} onChangeText={(v) => setPwdForm({ ...pwdForm, confirmPassword: v })} secureTextEntry style={[styles.input, { borderColor: theme.colors.border, color: theme.colors.text }]} placeholderTextColor={theme.colors.textTertiary} testID="account-set-confirm" />
+          <Button title={t("accountsPage.setPasswordButton", "Set password")} onPress={handleSetPassword} testID="account-set-submit" />
+          <Button title={t("accountsPage.cancel", "Cancel")} variant="secondary" onPress={() => setShowPassword(false)} />
         </View>
       </AppModal>
     </Screen>

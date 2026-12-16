@@ -4,12 +4,11 @@ import { Screen } from "@/components/common/Screen";
 import { Input } from "@/components/common/Input";
 import { Button } from "@/components/common/Button";
 import { useAuthStore } from "@/stores/auth-store";
-import { RvbApiError } from "@/types/rvb";
-import { useRouter } from "expo-router";
+import { useLanguage } from "@/i18n";
 
 export default function ChangePasswordScreen() {
   const { changePassword, isLoading, account } = useAuthStore();
-  const router = useRouter();
+  const { t, isRTL: rtl } = useLanguage();
   const [currentPassword, setCurrent] = useState("");
   const [newPassword, setNew] = useState("");
   const [confirmPassword, setConfirm] = useState("");
@@ -20,42 +19,41 @@ export default function ChangePasswordScreen() {
     setError(null);
     setSuccess(null);
     if (!currentPassword) {
-      setError("Current password is required");
+      setError(t("changePasswordScreen.currentRequired", "Current password is required"));
       return;
     }
     if (!newPassword || newPassword.length < 8) {
-      setError("New password must be at least 8 characters");
+      setError(t("changePasswordScreen.newMinLength", "New password must be at least 8 characters"));
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError("Passwords do not match");
+      setError(t("changePasswordScreen.passwordMismatch", "Passwords do not match"));
       return;
     }
     try {
       await changePassword(currentPassword, newPassword, confirmPassword);
-      setSuccess("Password changed. Continuing...");
+      setSuccess(t("changePasswordScreen.changed", "Password changed. Continuing..."));
       // router will auto-redirect via gate to onboarding or app
-    } catch (e: any) {
-      if (e instanceof RvbApiError) setError(e.message);
-      else setError(e?.message || "Failed to change password");
+    } catch {
+      setError(t("changePasswordScreen.failed", "Failed to change password"));
     }
   };
 
   return (
     <Screen scroll padded>
       <View style={styles.header}>
-        <Text style={styles.title}>Change Password</Text>
-        <Text style={styles.subtitle}>You must change your password before continuing.</Text>
-        {account ? <Text style={styles.account}>{account.tag} — {account.role}</Text> : null}
+        <Text style={[styles.title, rtl && { textAlign: "right" }]}>{t("changePasswordScreen.title", "Change password")}</Text>
+        <Text style={[styles.subtitle, rtl && { textAlign: "right" }]}>{t("changePasswordScreen.subtitle", "You must change your password before continuing.")}</Text>
+        {account ? <Text style={styles.account}>{account.tag} — {t(`roles.${account.role}`, account.role)}</Text> : null}
       </View>
       <View style={styles.card}>
-        <Input label="Current password" value={currentPassword} onChangeText={setCurrent} placeholder="Current" secureTextEntry />
-        <Input label="New password" value={newPassword} onChangeText={setNew} placeholder="At least 8 characters" secureTextEntry />
-        <Input label="Confirm new password" value={confirmPassword} onChangeText={setConfirm} placeholder="Confirm" secureTextEntry />
+        <Input label={t("changePasswordScreen.currentLabel", "Current password")} value={currentPassword} onChangeText={setCurrent} placeholder={t("changePasswordScreen.currentPlaceholder", "Current password")} secureTextEntry />
+        <Input label={t("changePasswordScreen.newLabel", "New password")} value={newPassword} onChangeText={setNew} placeholder={t("changePasswordScreen.newPlaceholder", "At least 8 characters")} secureTextEntry />
+        <Input label={t("changePasswordScreen.confirmLabel", "Confirm new password")} value={confirmPassword} onChangeText={setConfirm} placeholder={t("changePasswordScreen.confirmPlaceholder", "Confirm new password")} secureTextEntry />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {success ? <Text style={styles.success}>{success}</Text> : null}
-        <Button title="Update password" onPress={handleSubmit} loading={isLoading} />
-        <Text style={styles.hint}>You cannot bypass this step.</Text>
+        <Button title={t("changePasswordScreen.update", "Update password")} onPress={handleSubmit} loading={isLoading} />
+        <Text style={styles.hint}>{t("changePasswordScreen.cannotBypass", "You cannot bypass this step.")}</Text>
       </View>
     </Screen>
   );

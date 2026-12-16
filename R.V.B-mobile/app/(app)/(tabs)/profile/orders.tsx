@@ -9,13 +9,12 @@ import { StatusBadge } from "@/components/common/StatusBadge";
 import { useTheme } from "@/theme/useTheme";
 import { getCustomerOrders, reviewCustomerOrderMgmt } from "@/services/management.service";
 import { formatCurrency } from "@/utils/currency";
-import { formatDateTime, getCurrentLanguage } from "@/utils/date";
-import { isRTL } from "@/i18n";
+import { formatDateTime } from "@/utils/date";
+import { useLanguage } from "@/i18n";
 
 export default function OrdersManagement() {
   const { theme } = useTheme();
-  const rtl = isRTL();
-  const lang = getCurrentLanguage();
+  const { t, lang, isRTL: rtl } = useLanguage();
   const [orders, setOrders] = useState<any[]>([]);
   const [filtered, setFiltered] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -30,8 +29,8 @@ export default function OrdersManagement() {
       const data = await getCustomerOrders(statusFilter ? { status: statusFilter } : undefined);
       setOrders(data);
       setFiltered(data);
-    } catch (e: any) {
-      setError(e?.message || "Failed to load orders");
+    } catch {
+      setError("ordersPage.loadFailed");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -50,41 +49,47 @@ export default function OrdersManagement() {
   }, [search, orders]);
 
   const handleReview = async (order: any, status: "accepted" | "rejected") => {
-    Alert.alert(`${status === "accepted" ? "Accept" : "Reject"} Order`, `${status} order ${order.id.slice(0, 8)}?`, [
-      { text: "Cancel", style: "cancel" },
+    const action = t(`ordersPage.${status}`, status);
+    const title = t(status === "accepted" ? "ordersPage.acceptTitle" : "ordersPage.rejectTitle", `${action} order`);
+    const confirm = t("ordersPage.confirmReview", "{action} order {id}?")
+      .replace("{action}", action)
+      .replace("{id}", order.id.slice(0, 8));
+    Alert.alert(title, confirm, [
+      { text: t("ordersPage.cancel", "Cancel"), style: "cancel" },
       {
-        text: status === "accepted" ? "Accept" : "Reject",
+        text: action,
         style: status === "accepted" ? "default" : "destructive",
         onPress: async () => {
           try {
             await reviewCustomerOrderMgmt(order.id, { status });
-            Alert.alert("Success", `Order ${status}`);
+            const statusText = t(`common.statuses.${status}`, status);
+            Alert.alert(t("ordersPage.success", "Success"), t("ordersPage.reviewed", "Order {status}").replace("{status}", statusText));
             load();
-          } catch (e: any) {
-            Alert.alert("Failed", e?.message || "Review failed");
+          } catch {
+            Alert.alert(t("common.error", "Something went wrong"), t("ordersPage.reviewFailed", "Could not review the order"));
           }
         },
       },
     ]);
   };
 
-  if (loading) return <Loading message="Loading orders..." />;
-  if (error && orders.length === 0) return <ErrorState title="Could not load orders" message={error} onRetry={load} />;
+  if (loading) return <Loading message={t("ordersPage.loading", "Loading orders...")} />;
+  if (error && orders.length === 0) return <ErrorState title={t("ordersPage.couldNotLoad", "Could not load orders")} message={t(error)} onRetry={load} />;
 
   return (
     <Screen padded={false}>
       <View style={{ padding: 16, backgroundColor: theme.colors.background }}>
-        <Text style={[styles.title, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>Customer Orders</Text>
-        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Review customer orders • price authoritative</Text>
+        <Text style={[styles.title, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{t("ordersPage.title", "Customer orders")}</Text>
+        <Text style={[styles.subtitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("ordersPage.subtitle", "Review customer orders • server prices are authoritative")}</Text>
         <View style={{ flexDirection: "row", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
           {["under_review", "accepted", "rejected", "cancelled", ""].map((s) => (
             <Pressable key={s || "all"} onPress={() => setStatusFilter(s)} style={[styles.chip, { borderColor: statusFilter === s ? theme.colors.primary : theme.colors.border, backgroundColor: statusFilter === s ? theme.colors.primarySoft : theme.colors.surface }]}>
-              <Text style={[styles.chipText, { color: statusFilter === s ? theme.colors.primary : theme.colors.textSecondary }]}>{s ? s.replace("_", " ") : "All"}</Text>
+              <Text style={[styles.chipText, { color: statusFilter === s ? theme.colors.primary : theme.colors.textSecondary }]}>{s ? t(`common.statuses.${s}`, s.replace(/_/g, " ")) : t("notifications.all", "All")}</Text>
             </Pressable>
           ))}
         </View>
         <View style={{ marginTop: 12 }}>
-          <SearchField value={search} onChangeText={setSearch} placeholder="Search order or customer" />
+          <SearchField value={search} onChangeText={setSearch} placeholder={t("ordersPage.search", "Search order or customer")} />
         </View>
       </View>
       <FlatList
@@ -92,23 +97,23 @@ export default function OrdersManagement() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={{ padding: 16, paddingTop: 0 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />}
-        ListEmptyComponent={<Empty title="No orders" message={search ? "No matching orders" : "No orders for this status"} />}
+        ListEmptyComponent={<Empty title={t("ordersPage.noOrders", "No orders")} message={search ? t("ordersPage.noMatchingOrders", "No matching orders") : t("ordersPage.noOrdersForStatus", "No orders for this status")} />}
         renderItem={({ item }) => (
           <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-              <Text style={[styles.id, { color: theme.colors.text }]}>Order {item.id.slice(0, 8)}</Text>
+              <Text style={[styles.id, { color: theme.colors.text }]}>{t("ordersPage.order", "Order")} {item.id.slice(0, 8)}</Text>
               <StatusBadge status={item.status} />
             </View>
-            <Text style={[styles.customer, { color: theme.colors.textSecondary }]}>{item.customerName || item.customerId?.slice(0, 8)} • {item.items?.length || 0} items</Text>
+            <Text style={[styles.customer, { color: theme.colors.textSecondary }]}>{item.customerName || item.customerId?.slice(0, 8)} • {item.items?.length || 0} {t("ordersPage.items", "items")}</Text>
             <Text style={[styles.total, { color: theme.colors.primary }]}>{formatCurrency(item.total, "DA")}</Text>
-            <Text style={[styles.date, { color: theme.colors.textTertiary }]}>Submitted {formatDateTime(item.submittedAt, lang)}</Text>
+            <Text style={[styles.date, { color: theme.colors.textTertiary }]}>{t("ordersPage.submitted", "Submitted")} {formatDateTime(item.submittedAt, lang)}</Text>
             {item.status === "under_review" ? (
               <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
                 <Pressable onPress={() => handleReview(item, "accepted")} style={[styles.btn, { backgroundColor: theme.colors.successSoft, borderColor: theme.colors.success }]}>
-                  <Text style={[styles.btnText, { color: theme.colors.success }]}>Accept</Text>
+                  <Text style={[styles.btnText, { color: theme.colors.success }]}>{t("ordersPage.accept", "Accept")}</Text>
                 </Pressable>
                 <Pressable onPress={() => handleReview(item, "rejected")} style={[styles.btn, { backgroundColor: theme.colors.errorSoft, borderColor: theme.colors.error }]}>
-                  <Text style={[styles.btnText, { color: theme.colors.error }]}>Reject</Text>
+                  <Text style={[styles.btnText, { color: theme.colors.error }]}>{t("ordersPage.reject", "Reject")}</Text>
                 </Pressable>
               </View>
             ) : null}

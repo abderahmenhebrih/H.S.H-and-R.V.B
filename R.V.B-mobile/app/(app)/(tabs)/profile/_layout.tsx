@@ -1,6 +1,7 @@
 import { Stack, Redirect, useSegments } from "expo-router";
 import { useAuthStore } from "@/stores/auth-store";
 import { getAuthGate } from "@/utils/auth-gate";
+import { useLanguage } from "@/i18n";
 import {
   canAccessAccountsManagement,
   canAccessWorkerManagement,
@@ -13,6 +14,7 @@ import type { RvbRole } from "@/types/rvb";
 
 export default function ProfileStack() {
   const segments = useSegments();
+  const { t } = useLanguage();
   const { status, account } = useAuthStore();
   const gate = getAuthGate(status, account);
   const role = (gate === "app" ? account?.role : undefined) as RvbRole | undefined;
@@ -34,26 +36,26 @@ export default function ProfileStack() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
-      <Stack.Screen name="payment" options={{ presentation: "card", headerShown: true, title: "Payment Request", headerBackTitle: "Back" }} />
-      <Stack.Screen name="loan" options={{ presentation: "card", headerShown: true, title: "Loan Application", headerBackTitle: "Back" }} />
-      <Stack.Screen name="discrepancy" options={{ presentation: "card", headerShown: true, title: "Discrepancy", headerBackTitle: "Back" }} />
-      <Stack.Screen name="requests" options={{ presentation: "card", headerShown: true, title: "Requests", headerBackTitle: "Back" }} />
-      <Stack.Screen name="activity" options={{ presentation: "card", headerShown: true, title: "Activity", headerBackTitle: "Back" }} />
-      <Stack.Screen name="supply" options={{ presentation: "card", headerShown: true, title: "New Supply", headerBackTitle: "Back" }} />
-      <Stack.Screen name="supplier-discrepancy" options={{ presentation: "card", headerShown: true, title: "Discrepancy", headerBackTitle: "Back" }} />
-      <Stack.Screen name="supplier-requests" options={{ presentation: "card", headerShown: true, title: "Supplier Requests", headerBackTitle: "Back" }} />
-      <Stack.Screen name="insert-shipment" options={{ presentation: "card", headerShown: true, title: "Insert Shipment", headerBackTitle: "Back" }} />
-      <Stack.Screen name="customer-discrepancy" options={{ presentation: "card", headerShown: true, title: "Discrepancy", headerBackTitle: "Back" }} />
-      <Stack.Screen name="place-order" options={{ presentation: "card", headerShown: true, title: "Place Order", headerBackTitle: "Back" }} />
-      <Stack.Screen name="customer-orders" options={{ presentation: "card", headerShown: true, title: "Orders", headerBackTitle: "Back" }} />
-      <Stack.Screen name="customer-requests" options={{ presentation: "card", headerShown: true, title: "Shipment Requests", headerBackTitle: "Back" }} />
-      <Stack.Screen name="accounts" options={{ presentation: "card", headerShown: true, title: "Accounts & Access", headerBackTitle: "Back" }} />
-      <Stack.Screen name="workers" options={{ presentation: "card", headerShown: true, title: "Workers", headerBackTitle: "Back" }} />
-      <Stack.Screen name="suppliers" options={{ presentation: "card", headerShown: true, title: "Suppliers", headerBackTitle: "Back" }} />
-      <Stack.Screen name="customers" options={{ presentation: "card", headerShown: true, title: "Customers", headerBackTitle: "Back" }} />
-      <Stack.Screen name="requests-management" options={{ presentation: "card", headerShown: true, title: "Requests", headerBackTitle: "Back" }} />
-      <Stack.Screen name="orders" options={{ presentation: "card", headerShown: true, title: "Orders Management", headerBackTitle: "Back" }} />
-      <Stack.Screen name="notifications" options={{ presentation: "card", headerShown: true, title: "Notifications", headerBackTitle: "Back" }} />
+      <Stack.Screen name="payment" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.payment", "Payment request"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="loan" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.loan", "Loan application"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="discrepancy" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.discrepancy", "Discrepancy"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="requests" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.requests", "Requests"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="activity" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.activity", "Activity"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="supply" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.supply", "New supply"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="supplier-discrepancy" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.supplierDiscrepancy", "Supplier discrepancy"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="supplier-requests" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.supplierRequests", "Supplier requests"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="insert-shipment" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.insertShipment", "Insert shipment"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="customer-discrepancy" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.customerDiscrepancy", "Customer discrepancy"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="place-order" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.placeOrder", "Place order"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="customer-orders" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.customerOrders", "Orders"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="customer-requests" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.customerRequests", "Shipment requests"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="accounts" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.accounts", "Accounts & access"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="workers" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.workers", "Workers"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="suppliers" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.suppliers", "Suppliers"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="customers" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.customers", "Customers"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="requests-management" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.requestsManagement", "Request review"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="orders" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.ordersManagement", "Order management"), headerBackTitle: t("common.back", "Back") }} />
+      <Stack.Screen name="notifications" options={{ presentation: "card", headerShown: true, title: t("profileRoutes.notifications", "Notifications"), headerBackTitle: t("common.back", "Back") }} />
     </Stack>
   );
 }

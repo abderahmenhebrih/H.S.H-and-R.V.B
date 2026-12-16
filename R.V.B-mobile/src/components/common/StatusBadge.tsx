@@ -1,34 +1,37 @@
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
+import { useLanguage } from "@/i18n";
 import { useTheme } from "@/theme/useTheme";
 
 type Status = "under_review" | "accepted" | "rejected" | "cancelled" | "active" | "archived" | string;
 
 export function StatusBadge({ status }: { status: Status }) {
   const { theme } = useTheme();
-  const s = String(status || "").toLowerCase();
+  const { t } = useLanguage();
+  const s = String(status || "").trim().toLowerCase();
   let bg: string = theme.colors.statusUnderReviewBg as string;
   let border: string = theme.colors.statusUnderReviewBorder as string;
   let text: string = theme.colors.statusUnderReviewText as string;
-  let label = String(status);
+  const fallbackLabel = s ? s.replace(/_/g, " ") : t("common.statuses.unknown", "Unknown");
+  let label = t(`common.statuses.${s}`, fallbackLabel);
 
   if (s === "accepted" || s === "active") {
     bg = theme.colors.statusAcceptedBg;
     border = theme.colors.statusAcceptedBorder;
     text = theme.colors.statusAcceptedText;
-    label = s === "active" ? "Active" : "Accepted";
+    label = t(`common.statuses.${s}`, fallbackLabel);
   } else if (s === "rejected" || s === "archived") {
     bg = theme.colors.statusRejectedBg;
     border = theme.colors.statusRejectedBorder;
     text = theme.colors.statusRejectedText;
-    label = s.charAt(0).toUpperCase() + s.slice(1);
+    label = t(`common.statuses.${s}`, fallbackLabel);
   } else if (s === "cancelled") {
     bg = theme.colors.statusCancelledBg;
     border = theme.colors.statusCancelledBorder;
     text = theme.colors.statusCancelledText;
-    label = "Cancelled";
+    label = t("common.statuses.cancelled", "Cancelled");
   } else if (s === "under_review") {
-    label = "Under Review";
+    label = t("common.statuses.under_review", "Under review");
   }
 
   return (

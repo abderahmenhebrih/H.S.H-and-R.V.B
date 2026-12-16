@@ -32,6 +32,8 @@ interface SyncResponse {
   success: boolean;
   results: SyncOperationResult[];
   currentRevision?: number;
+  settingsConflictSuccessorRowIds?: number[];
+  reconciliationDeferred?: boolean;
 }
 
 export interface SyncChange {
@@ -63,6 +65,23 @@ function getSyncApiBase(): string {
   return raw.replace(/\/+$/, "");
 }
 
+async function recordConflictOnce(result: SyncOperationResult, baseRevision?: number): Promise<void> {
+  try {
+    const existing = await db.syncConflicts.where("operationId").equals(result.operationId).first();
+    if (existing) return;
+    await db.syncConflicts.add({
+      entity: result.entity,
+      entityId: result.entityId,
+      operationId: result.operationId,
+      baseRevision,
+      serverRevision: result.revision ?? 0,
+      detectedAt: Date.now(),
+      resolution: "server-last-write-wins",
+      details: result,
+    });
+  } catch {}
+}
+
 export async function syncPendingOperations(): Promise<SyncResponse> {
   const clientId = await getOrCreateClientId();
   const apiBase = getSyncApiBase();
@@ -70,6 +89,8 @@ export async function syncPendingOperations(): Promise<SyncResponse> {
   let overallSuccess = true;
   const MAX_DRAIN_ITERATIONS = 1000;
   let drainIterations = 0;
+  const settingsConflictSuccessorRowIds: number[] = [];
+  let reconciliationDeferred = false;
   while (drainIterations < MAX_DRAIN_ITERATIONS) {
     drainIterations++;
     const ready = await getReadyPendingSyncOperations();
@@ -127,7 +148,16 @@ export async function syncPendingOperations(): Promise<SyncResponse> {
     // bookkeeping stays inside the loop below, but the expensive authoritative
     // bootstrap/snapshot reconciliation runs exactly once per response (see below).
     let batchNeedsSnapshot = false;
-    const batchTerminalOps: Array<{ operationId: string; matchId?: number }> = [];
+    let batchHasSettingsStaleConflict = false;
+    const batchTerminalOps: Array<{
+      operationId: string;
+      matchId?: number;
+      requiresReconciliation: boolean;
+      successorRowIds: number[];
+      settingsIntent?: Record<string, unknown>;
+      settingsBasePayload?: Record<string, unknown>;
+    }> = [];
+    let batchReconciliationDeferred = false;
     // PBS-BUG-008 correction: numeric Dexie row ids (not operationId) — a legacy queue
     // row may lack a usable operationId yet still be rebased by the terminal helper.
     const batchTerminalSuccessorRowIds: number[] = [];
@@ -139,6 +169,7 @@ export async function syncPendingOperations(): Promise<SyncResponse> {
         const isTerminal = (r as any).retryable === false;
         // Locate in_flight operationId (batch already in_flight)
         const operationId = r.operationId;
+        const terminalSuccessorRowIds: number[] = [];
         if (isTerminal) {
           // Terminal: reconcile canonical, rebase successors, keep successors
           try {
@@ -160,7 +191,10 @@ export async function syncPendingOperations(): Promise<SyncResponse> {
                 const linked = (o as any).dependsOnOperationId === operationId || (o as any).parentOperationId === operationId;
                 const sameEntity = o.entity === r.entity && o.entityId === r.entityId;
                 if ((linked || sameEntity) && !o.synced && st !== "in_flight") {
-                  if (typeof o.id === "number" && !batchTerminalSuccessorRowIds.includes(o.id)) batchTerminalSuccessorRowIds.push(o.id);
+                  if (typeof o.id === "number") {
+                    if (!terminalSuccessorRowIds.includes(o.id)) terminalSuccessorRowIds.push(o.id);
+                    if (!batchTerminalSuccessorRowIds.includes(o.id)) batchTerminalSuccessorRowIds.push(o.id);
+                  }
                 }
               }
             } catch {}
@@ -177,24 +211,18 @@ export async function syncPendingOperations(): Promise<SyncResponse> {
         }
         // Log conflict if present
         if (r.conflict) {
-          try {
-            await db.syncConflicts.add({
-              entity: r.entity,
-              entityId: r.entityId,
-              operationId: r.operationId,
-              baseRevision: (match as any)?.baseRevision,
-              serverRevision: r.revision ?? 0,
-              detectedAt: Date.now(),
-              resolution: "server-last-write-wins",
-              details: r,
-            });
-          } catch {}
+          await recordConflictOnce(r, (match as any)?.baseRevision);
         }
         // P0: Rejected reconciliation — extend to UPDATE/DELETE with snapshot preservation
         const businessEntities = new Set(["sale","purchase","payment","transfer"]);
         const isBusiness = businessEntities.has(r.entity);
         const isTerminalBusiness = isTerminal && isBusiness;
         const isTerminalUpdateDelete = isTerminal && (r.operation === "update" || r.operation === "delete" || (r as any).operation === "upsert");
+        const isSettingsStaleConflict =
+          r.entity === "settings" &&
+          isTerminal &&
+          r.conflict === true &&
+          (r.error === "CONFLICT_STALE_REVISION" || r.message === "CONFLICT_STALE_REVISION");
         // Terminal CREATE for any entity (especially business) — remove ghost; for business also restore canonical via snapshot.
         // Terminal UPDATE/DELETE for any entity or business — optimistic local remains wrong, must fetch canonical snapshot and apply without deleting unrelated pending locals.
         if (isTerminal && (isTerminalBusiness || isTerminalUpdateDelete || r.operation === "create")) {
@@ -214,9 +242,21 @@ export async function syncPendingOperations(): Promise<SyncResponse> {
             // once after the loop for the whole batch (see below). Terminal rows stay
             // until then; applySnapshot's pendingSet excludes terminal rows whether
             // present or deleted, so protection semantics are unchanged.
-            const shouldFetchSnapshot = isTerminalBusiness || isTerminalUpdateDelete;
+            if (isSettingsStaleConflict) batchHasSettingsStaleConflict = true;
+            const shouldFetchSnapshot = (isTerminalBusiness || isTerminalUpdateDelete) && !isSettingsStaleConflict;
             if (shouldFetchSnapshot) batchNeedsSnapshot = true;
-            batchTerminalOps.push({ operationId, matchId: match?.id });
+            batchTerminalOps.push({
+              operationId,
+              matchId: match?.id,
+              requiresReconciliation: shouldFetchSnapshot || isSettingsStaleConflict,
+              successorRowIds: terminalSuccessorRowIds,
+              ...(isSettingsStaleConflict && match?.payload && typeof match.payload === "object"
+                ? { settingsIntent: match.payload as Record<string, unknown> }
+                : {}),
+              ...(isSettingsStaleConflict && (match as any)?.basePayload && typeof (match as any).basePayload === "object"
+                ? { settingsBasePayload: (match as any).basePayload as Record<string, unknown> }
+                : {}),
+            });
           } catch {}
         } else if (isTerminal && isBusiness) {
           // Fallback delete terminal business op if not covered above
@@ -259,18 +299,7 @@ export async function syncPendingOperations(): Promise<SyncResponse> {
           else if (match.id !== undefined) await db.syncOperations.delete(match.id);
         } catch {}
         if (r.conflict) {
-          try {
-            await db.syncConflicts.add({
-              entity: r.entity,
-              entityId: r.entityId,
-              operationId: r.operationId,
-              baseRevision: (match as any)?.baseRevision,
-              serverRevision: r.revision ?? 0,
-              detectedAt: Date.now(),
-              resolution: "server-last-write-wins",
-              details: r,
-            });
-          } catch {}
+          await recordConflictOnce(r, (match as any)?.baseRevision);
         }
       } else {
         // Batch mismatch? still try to clean in_flight by operationId
@@ -286,14 +315,142 @@ export async function syncPendingOperations(): Promise<SyncResponse> {
     // PBS-BUG-008: single shared terminal reconciliation per response (previously one
     // fetchBootstrap + applySnapshot per terminal result inside the loop above).
     let sharedBootstrapRevision: number | undefined;
+    let batchReconciliationSucceeded = !batchNeedsSnapshot && !batchHasSettingsStaleConflict;
     if (batchNeedsSnapshot) {
       try {
         const bootstrap = await fetchBootstrap();
+        if (batchHasSettingsStaleConflict) {
+          const settingsIntentTerm = [...batchTerminalOps].reverse().find((term) => term.settingsIntent);
+          const serverSettings: any = Array.isArray(bootstrap.snapshot?.settings)
+            ? bootstrap.snapshot.settings.find((d: any) => d && d.id === "settings")
+            : null;
+          const serverSettingsRevision = serverSettings?.serverRevision;
+          if (!settingsIntentTerm?.settingsIntent || !Number.isSafeInteger(serverSettingsRevision) || serverSettingsRevision <= 0) {
+            throw new Error("SETTINGS_BOOTSTRAP_MISSING_AUTHORITATIVE_REVISION");
+          }
+          const { settingsRepository } = await import("../../repositories/settings.repository");
+          const rebased = await settingsRepository.rebaseAfterStaleConflict(
+            settingsIntentTerm.settingsIntent as any,
+            serverSettingsRevision,
+            serverSettings,
+            settingsIntentTerm.settingsBasePayload,
+          );
+          if (!rebased) {
+            throw new Error("SETTINGS_BOOTSTRAP_REBASE_FAILED");
+          }
+          if ((rebased.settings as any).serverRevision !== serverSettingsRevision) {
+            throw new Error("SETTINGS_BOOTSTRAP_REBASE_REVISION_MISMATCH");
+          }
+          for (const id of rebased.operationRowIds) {
+            if (!settingsIntentTerm.successorRowIds.includes(id)) settingsIntentTerm.successorRowIds.push(id);
+            if (!batchTerminalSuccessorRowIds.includes(id)) batchTerminalSuccessorRowIds.push(id);
+          }
+        }
         const { applySnapshot } = await import("./apply");
         await applySnapshot(bootstrap.snapshot, bootstrap.currentRevision);
         sharedBootstrapRevision = bootstrap.currentRevision;
+        settingsConflictSuccessorRowIds.length = 0;
+        batchReconciliationSucceeded = true;
       } catch (reconcileErr) {
         console.warn(`[sync] shared reconcile after terminal results failed`, reconcileErr);
+        batchReconciliationSucceeded = false;
+      }
+    } else if (batchHasSettingsStaleConflict) {
+      try {
+        const page = await fetchSnapshotPage("settings", null, 200);
+        const settingsDoc: any = Array.isArray(page.docs)
+          ? page.docs.find((d: any) => d && d.id === "settings") || page.docs[0]
+          : null;
+        const authoritativeRevision =
+          settingsDoc && typeof settingsDoc.serverRevision === "number" && settingsDoc.serverRevision > 0
+            ? settingsDoc.serverRevision
+            : 0;
+        if (!authoritativeRevision) {
+          throw new Error("SETTINGS_SNAPSHOT_MISSING_REVISION");
+        }
+        // Rebase the rejected local intent before snapshot apply so its new
+        // outbox row participates in the existing pending fence.
+        const settingsIntent = [...batchTerminalOps].reverse().find((term) => term.settingsIntent)?.settingsIntent;
+        if (!settingsIntent) throw new Error("SETTINGS_CONFLICT_INTENT_MISSING");
+        const settingsBasePayload = [...batchTerminalOps].reverse().find((term) => term.settingsIntent)?.settingsBasePayload;
+        const { settingsRepository } = await import("../../repositories/settings.repository");
+        const rebased = await settingsRepository.rebaseAfterStaleConflict(
+          settingsIntent as any,
+          authoritativeRevision,
+          settingsDoc,
+          settingsBasePayload,
+        );
+        if (!rebased || (rebased.settings as any).serverRevision !== authoritativeRevision) {
+          throw new Error("SETTINGS_REVISION_REPAIR_FAILED");
+        }
+        const settingsIntentTerm = [...batchTerminalOps].reverse().find((term) => term.settingsIntent);
+        for (const id of rebased.operationRowIds) {
+          if (settingsIntentTerm && !settingsIntentTerm.successorRowIds.includes(id)) settingsIntentTerm.successorRowIds.push(id);
+          if (!batchTerminalSuccessorRowIds.includes(id)) batchTerminalSuccessorRowIds.push(id);
+        }
+        const { applySnapshotEntity } = await import("./apply");
+        await applySnapshotEntity("settings", page.docs, page.currentRevision);
+        const stored: any = await db.settings.get("settings");
+        // Unconditionally require the final accepted row to carry the
+        // authoritative settings revision before publication.
+        if (!stored || stored.serverRevision !== authoritativeRevision) {
+          throw new Error("SETTINGS_REVISION_REPAIR_FAILED");
+        }
+        if (stored && typeof stored === "object") {
+          const { publishSettings, DEFAULT_SETTINGS } = await import("@/src/lib/settings");
+          const canonical: any = {
+            ...DEFAULT_SETTINGS,
+            ...stored,
+            expenseTypes: (stored as any).expenseTypes ?? [],
+          };
+          const isValidLanguageValue = (v: unknown) => v === "en" || v === "fr" || v === "ar";
+          if (!isValidLanguageValue(canonical.language)) canonical.language = "en";
+          publishSettings(canonical);
+        }
+        for (const id of batchTerminalSuccessorRowIds) {
+          if (!settingsConflictSuccessorRowIds.includes(id)) settingsConflictSuccessorRowIds.push(id);
+        }
+        batchReconciliationSucceeded = true;
+      } catch (reconcileErr) {
+        console.warn(`[sync] selective settings reconcile failed, falling back to full bootstrap`, reconcileErr);
+        try {
+          const bootstrap = await fetchBootstrap();
+          const settingsIntentTerm = [...batchTerminalOps].reverse().find((term) => term.settingsIntent);
+          if (batchHasSettingsStaleConflict) {
+            const serverSettings: any = Array.isArray(bootstrap.snapshot?.settings)
+              ? bootstrap.snapshot.settings.find((d: any) => d && d.id === "settings")
+              : null;
+            const serverSettingsRevision = serverSettings?.serverRevision;
+            if (!settingsIntentTerm?.settingsIntent || !Number.isSafeInteger(serverSettingsRevision) || serverSettingsRevision <= 0) {
+              throw new Error("SETTINGS_BOOTSTRAP_MISSING_AUTHORITATIVE_REVISION");
+            }
+            const { settingsRepository } = await import("../../repositories/settings.repository");
+            const rebased = await settingsRepository.rebaseAfterStaleConflict(
+              settingsIntentTerm.settingsIntent as any,
+              serverSettingsRevision,
+              serverSettings,
+              settingsIntentTerm.settingsBasePayload,
+            );
+            if (!rebased) {
+              throw new Error("SETTINGS_BOOTSTRAP_REBASE_FAILED");
+            }
+            if ((rebased.settings as any).serverRevision !== serverSettingsRevision) {
+              throw new Error("SETTINGS_BOOTSTRAP_REBASE_REVISION_MISMATCH");
+            }
+            for (const id of rebased.operationRowIds) {
+              if (!settingsIntentTerm.successorRowIds.includes(id)) settingsIntentTerm.successorRowIds.push(id);
+              if (!batchTerminalSuccessorRowIds.includes(id)) batchTerminalSuccessorRowIds.push(id);
+            }
+          }
+          const { applySnapshot } = await import("./apply");
+          await applySnapshot(bootstrap.snapshot, bootstrap.currentRevision);
+          sharedBootstrapRevision = bootstrap.currentRevision;
+          settingsConflictSuccessorRowIds.length = 0;
+          batchReconciliationSucceeded = true;
+        } catch (fallbackErr) {
+          console.warn(`[sync] full-bootstrap fallback after selective failure failed`, fallbackErr);
+          batchReconciliationSucceeded = false;
+        }
       }
     }
     // Rebase captured successors to the authoritative post-snapshot revision. The
@@ -315,6 +472,31 @@ export async function syncPendingOperations(): Promise<SyncResponse> {
     // Delete consumed terminal outbox rows after reconciliation (same order as before:
     // snapshot first, cleanup second; terminal rows excluded from pendingSet either way).
     for (const term of batchTerminalOps) {
+      if (term.requiresReconciliation && !batchReconciliationSucceeded) {
+        // Keep the rejected op retryable until canonical reconciliation succeeds.
+        // Reattach successors so dependency gating prevents them from being sent
+        // against the pre-reconciliation revision on the next cycle.
+        try {
+          await db.transaction("rw", db.syncOperations, async () => {
+            const parent = await db.syncOperations.where("operationId").equals(term.operationId).first();
+            if (parent) await db.syncOperations.update(parent.id!, { status: "retrying" as any } as any);
+            for (const successorId of term.successorRowIds) {
+              const row: any = await db.syncOperations.get(successorId);
+              if (!row || row.synced || row.status === "terminal" || row.status === "in_flight") continue;
+              await db.syncOperations.update(successorId, {
+                status: "pending" as any,
+                dependsOnOperationId: term.operationId,
+                parentOperationId: term.operationId,
+              } as any);
+            }
+          });
+        } catch (deferError) {
+          console.error("[sync] failed to defer terminal operation after reconciliation failure", deferError);
+        }
+        batchReconciliationDeferred = true;
+        reconciliationDeferred = true;
+        continue;
+      }
       try {
         const opInFlight = await db.syncOperations.where("operationId").equals(term.operationId).first().catch(()=>null);
         if (opInFlight?.id !== undefined) {
@@ -323,6 +505,14 @@ export async function syncPendingOperations(): Promise<SyncResponse> {
           try { await db.syncOperations.delete(term.matchId); } catch {}
         }
       } catch {}
+    }
+    if (
+      batchReconciliationDeferred ||
+      (batchHasSettingsStaleConflict && batchReconciliationSucceeded && batchTerminalSuccessorRowIds.length > 0)
+    ) {
+      // Let the normal pull complete before a rebased settings successor can be
+      // claimed again. manager.ts performs the post-pull cursor rebase.
+      break;
     }
     // Apply canonical entity without queuing (must use remote context)
     for (const r of result.results) {
@@ -353,7 +543,12 @@ export async function syncPendingOperations(): Promise<SyncResponse> {
     await deleteSyncedOperations();
   } catch {}
 
-  return { success: overallSuccess, results: allResults };
+  return {
+    success: overallSuccess,
+    results: allResults,
+    settingsConflictSuccessorRowIds,
+    reconciliationDeferred,
+  };
 }
 
 function getTableForEntity(entity: string): any {

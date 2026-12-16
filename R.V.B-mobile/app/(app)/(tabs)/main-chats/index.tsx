@@ -10,12 +10,12 @@ import { AppHeader } from "@/components/layout/AppHeader";
 import { useTheme } from "@/theme/useTheme";
 import { getConversations } from "@/services/chat.service";
 import { router } from "expo-router";
-import { isRTL } from "@/i18n";
+import { useIsRTL } from "@/i18n";
 import { formatDateTime, getCurrentLanguage } from "@/utils/date";
 
 export default function MainChatsScreen({ bare = false }: { bare?: boolean }) {
   const { theme } = useTheme();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
   const lang = getCurrentLanguage();
   const [conversations, setConversations] = useState<any[]>([]);
   const [filtered, setFiltered] = useState<any[]>([]);

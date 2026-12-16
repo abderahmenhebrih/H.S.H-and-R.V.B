@@ -3,13 +3,13 @@ import { View, Text, StyleSheet, Pressable } from "react-native";
 import { useTheme } from "@/theme/useTheme";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { isRTL } from "@/i18n";
+import { useIsRTL } from "@/i18n";
 import { NotificationBell } from "@/components/common/NotificationBell";
 
 export function AppHeader({ title, subtitle, showBack, showNotifications, unreadCount: propUnread }: { title: string; subtitle?: string; showBack?: boolean; showNotifications?: boolean; unreadCount?: number }) {
   const { theme } = useTheme();
   const router = useRouter();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
   return (
     <View style={[styles.header, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }, rtl && { flexDirection: "row-reverse" }]}>
       <View style={[styles.left, rtl && { flexDirection: "row-reverse" }]}>

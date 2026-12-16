@@ -1,4 +1,5 @@
 import type { Settings, Language, Currency, NavigationStyle } from "../types/settings/settings";
+import { formatNumberForLanguage } from "./i18n";
 
 export const SETTINGS_EVENT = "hebrih-settings-change";
 
@@ -29,6 +30,7 @@ export const SETTINGS_MIRROR_STORAGE_KEY = "rvb-ui-navigation-style";
 // event handlers, and post-save paths — never during SSR/render.
 // Warmed by settingsService.save plus every shell settings assignment.
 let cachedSettings: Settings | undefined;
+let settingsPublicationGeneration = 0;
 
 export function getCachedSettings(): Settings | undefined {
   return cachedSettings;
@@ -115,16 +117,46 @@ export function publishSettings(next: Settings): void {
   cachedSettings = next;
   writeMirroredNavigationStyle(resolveNavigationStyle(next.navigationStyle));
   writeRvbLanguageHint(next.language);
+  if (typeof window === "undefined") return;
+
+  const generation = ++settingsPublicationGeneration;
+  let settingsEvent = false;
+  let rvbEvent = false;
   try {
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent(SETTINGS_EVENT, { detail: next }));
-    }
+    window.dispatchEvent(new CustomEvent(SETTINGS_EVENT, { detail: next }));
+    settingsEvent = true;
   } catch {}
   try {
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent(RVB_UI_PREFERENCES_EVENT, { detail: next }));
-    }
+    window.dispatchEvent(new CustomEvent(RVB_UI_PREFERENCES_EVENT, { detail: next }));
+    rvbEvent = true;
   } catch {}
+  if (settingsEvent && rvbEvent) return;
+
+  // Bounded one-shot recovery for transient event dispatch failures. A newer
+  // canonical publication supersedes this retry, so stale details are never
+  // replayed after a more recent settings save.
+  setTimeout(() => {
+    if (generation !== settingsPublicationGeneration) return;
+    const latest = cachedSettings;
+    if (!latest || typeof window === "undefined") return;
+    let settingsRetried = settingsEvent;
+    let rvbRetried = rvbEvent;
+    if (!settingsEvent) {
+      try {
+        window.dispatchEvent(new CustomEvent(SETTINGS_EVENT, { detail: latest }));
+        settingsRetried = true;
+      } catch {}
+    }
+    if (!rvbEvent) {
+      try {
+        window.dispatchEvent(new CustomEvent(RVB_UI_PREFERENCES_EVENT, { detail: latest }));
+        rvbRetried = true;
+      } catch {}
+    }
+    if (!settingsRetried || !rvbRetried) {
+      console.error("[settings] canonical publication failed after bounded retry");
+    }
+  }, 0);
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -150,15 +182,17 @@ export const DEFAULT_SETTINGS: Settings = {
 export function formatCurrency(
   amount: number,
   currency: Currency,
+  language: Language = getCachedSettings()?.language ?? "en",
 ): string {
+  const formatted = formatNumberForLanguage(amount, language, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   switch (currency) {
     case "€":
-      return `${amount.toFixed(2)} €`;
+      return `${formatted} €`;
     case "$":
-      return `$${amount.toFixed(2)}`;
+      return `$${formatted}`;
     case "DA":
     default:
-      return `${amount.toFixed(2)} DA`;
+      return `${formatted} DA`;
   }
 }
 

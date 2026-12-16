@@ -4,14 +4,14 @@ import { Screen } from "@/components/common/Screen";
 import { Button } from "@/components/common/Button";
 import { createDiscrepancy } from "@/services/customer.service";
 import { useRouter } from "expo-router";
-import { isRTL } from "@/i18n";
+import { useIsRTL } from "@/i18n";
 
 export default function CustomerDiscrepancyScreen(){
   const router = useRouter();
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string|null>(null);
-  const rtl = isRTL();
+  const rtl = useIsRTL();
   const trimmed = description.trim();
   const count = description.length;
   const validate = ():string|null=>{

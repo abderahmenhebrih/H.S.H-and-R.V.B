@@ -146,7 +146,7 @@ async function run() {
     displayName: "Supervisor",
     role: "supervisor",
     linkedEntityType: "worker",
-    linkedEntityId: (worker as any).id,
+    linkedEntityId: (worker2 as any).id,
     status: "active",
     onboardingStatus: "complete",
   } as any);

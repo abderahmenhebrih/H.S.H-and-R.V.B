@@ -10,8 +10,8 @@ import { useAuthStore } from "@/stores/auth-store";
 import { getCustomerPortal, getCustomerSales, getCustomerPayments, getCustomerRequests, getOrders, getConfig } from "@/services/customer.service";
 import type { CustomerProfile, CustomerSale, CustomerPayment, CustomerOrder, CustomerRequest } from "@/types/customer";
 import { formatCurrency } from "@/utils/currency";
-import { formatDate, formatDateTime, getCurrentLanguage } from "@/utils/date";
-import { isRTL } from "@/i18n";
+import { formatDate, formatDateTime } from "@/utils/date";
+import { useIsRTL, useLanguage } from "@/i18n";
 import { sanitizeForCustomerPdf, buildCustomerPdfHtml } from "@/utils/pdf-customer";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
@@ -36,7 +36,7 @@ function statusColorsFor(status: string, theme: AppTheme) {
 
 function SummaryCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   const { theme } = useTheme();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
   return (
     <View
       style={[
@@ -54,7 +54,7 @@ function SummaryCard({ label, value, sub }: { label: string; value: string; sub?
 }
 function Row({ label, value }: { label: string; value: string }) {
   const { theme } = useTheme();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
   return (
     <View
       style={[
@@ -101,10 +101,10 @@ export function CustomerDashboard() {
       setRequests(reqRes.requests || []);
       setCurrency(cfgRes.currency || "DA");
     } catch (e: any) {
-      if (e?.code === "RVB_SESSION_REVOKED") setError("Session revoked. Please login again.");
-      else if (e?.code === "NETWORK_ERROR") setError("Connection problem. Pull to retry.");
-      else if (e?.status === 404) setError(e?.message || "Customer not found.");
-      else setError(e?.message || "Failed to load customer data");
+      if (e?.code === "RVB_SESSION_REVOKED") setError("portalCommon.sessionRevoked");
+      else if (e?.code === "NETWORK_ERROR") setError("portalCommon.connectionProblem");
+      else if (e?.status === 404) setError("customerDashboard.notFound");
+      else setError("customerDashboard.loadFailed");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -113,8 +113,7 @@ export function CustomerDashboard() {
 
   useEffect(() => { loadAll(); }, [loadAll]);
   const onRefresh = () => { setRefreshing(true); loadAll(); };
-  const rtl = isRTL();
-  const lang = getCurrentLanguage();
+  const { t, lang, isRTL: rtl } = useLanguage();
 
   const handlePdf = async () => {
     if (!customer) return;
@@ -128,16 +127,16 @@ export function CustomerDashboard() {
         const { uri } = await Print.printToFileAsync({ html });
         if (await Sharing.isAvailableAsync()) {
           await Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: `Customer-${customer.name}.pdf` });
-        } else Alert.alert("PDF Generated", uri);
+        } else Alert.alert(t("portalCommon.pdfGenerated", "PDF generated"), uri);
       }
-    } catch (e: any) {
-      Alert.alert("PDF Failed", e?.message || "Could not generate PDF");
+    } catch {
+      Alert.alert(t("portalCommon.pdfFailed", "PDF failed"), t("portalCommon.couldNotGeneratePdf", "Could not generate PDF"));
     } finally { setPdfLoading(false); }
   };
 
-  if (loading) return <Loading message="Loading customer profile..." />;
-  if (error && !customer) return <ErrorState title="Could not load customer" message={error} onRetry={loadAll} />;
-  if (!customer) return <ErrorState title="Customer not found" message={error || "No customer linked."} onRetry={loadAll} />;
+  if (loading) return <Loading message={t("customerDashboard.loading", "Loading customer profile...")} />;
+  if (error && !customer) return <ErrorState title={t("customerDashboard.loadFailed", "Failed to load customer data")} message={t(error)} onRetry={loadAll} />;
+  if (!customer) return <ErrorState title={t("customerDashboard.notFound", "Customer not found")} message={error ? t(error) : t("customerDashboard.noLinkedEntity", "No customer linked to this account.")} onRetry={loadAll} />;
 
   const underReviewOrders = orders.filter(o => o.status==="under_review").length;
 
@@ -160,53 +159,53 @@ export function CustomerDashboard() {
         <NotificationBell />
       </View>
 
-      {error ? <View style={{ marginTop: 12 }}><ErrorState title="Connection problem" message={error} onRetry={loadAll} /></View> : null}
+      {error ? <View style={{ marginTop: 12 }}><ErrorState title={t("portalCommon.connectionProblem", "Connection problem")} message={t(error)} onRetry={loadAll} /></View> : null}
 
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Summary</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("customerDashboard.summary", "Summary")}</Text>
       <View style={styles.summaryGrid}>
-        <SummaryCard label="Current Balance" value={formatCurrency(customer.balance, currency)} sub="Customer.balance" />
-        <SummaryCard label="Sales" value={`${sales.length}`} sub={sales.length? "shipments" : "No sales"} />
-        <SummaryCard label="Orders" value={`${orders.length}`} sub={underReviewOrders? `${underReviewOrders} under review` : "No orders"} />
-        <SummaryCard label="Requests" value={`${requests.length}`} sub={requests.length? "shipments/discrepancies" : "No requests"} />
+        <SummaryCard label={t("customerDashboard.currentBalance", "Current balance")} value={formatCurrency(customer.balance, currency)} />
+        <SummaryCard label={t("customerDashboard.sales", "Sales")} value={`${sales.length}`} sub={sales.length ? t("customerDashboard.shipments", "shipments") : t("customerDashboard.noSales", "No sales")} />
+        <SummaryCard label={t("customerDashboard.orders", "Orders")} value={`${orders.length}`} sub={underReviewOrders ? `${underReviewOrders} ${t("customerDashboard.underReview", "under review")}` : t("customerDashboard.noOrders", "No orders")} />
+        <SummaryCard label={t("customerDashboard.requests", "Requests")} value={`${requests.length}`} sub={requests.length ? t("customerDashboard.shipmentsDiscrepancies", "shipments/discrepancies") : t("customerDashboard.noRequests", "No requests")} />
       </View>
 
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right", marginTop: 16 }]}>Profile Details</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right", marginTop: 16 }]}>{t("customerDashboard.profileDetails", "Profile details")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
-        <Row label="Name" value={customer.name} />
-        <Row label="Phone" value={customer.phone} />
-        <Row label="Address" value={customer.address || "-"} />
-        <Row label="Type" value={customer.type} />
-        <Row label="ID Number" value={customer.identificationNumber || "-"} />
-        <Row label="Email" value={customer.email || "-"} />
-        <Row label="Notes" value={customer.notes || "-"} />
-        <Row label="Balance" value={formatCurrency(customer.balance, currency)} />
-        <Row label="Currency" value={currency} />
+        <Row label={t("customerDashboard.name", "Name")} value={customer.name} />
+        <Row label={t("customerDashboard.phone", "Phone")} value={customer.phone} />
+        <Row label={t("customerDashboard.address", "Address")} value={customer.address || "-"} />
+        <Row label={t("customerDashboard.type", "Type")} value={customer.type} />
+        <Row label={t("customerDashboard.idNumber", "ID number")} value={customer.identificationNumber || "-"} />
+        <Row label={t("customerDashboard.email", "Email")} value={customer.email || "-"} />
+        <Row label={t("customerDashboard.notes", "Notes")} value={customer.notes || "-"} />
+        <Row label={t("customerDashboard.balance", "Balance")} value={formatCurrency(customer.balance, currency)} />
+        <Row label={t("customerDashboard.currency", "Currency")} value={currency} />
       </View>
 
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Sales / Shipment History</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("customerDashboard.salesHistory", "Sales / shipment history")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
-        {sales.length===0 ? <Empty title="No sales recorded." message="Accepted shipments will appear here as Sales." /> : sales.slice(0,10).map(s=>(
+        {sales.length===0 ? <Empty title={t("customerDashboard.noSalesRecorded", "No sales recorded.")} message={t("customerDashboard.acceptedShipmentsWillAppear", "Accepted shipments will appear here as sales.")} /> : sales.slice(0,10).map(s=>(
           <View key={s.id} style={[styles.eventRow, { borderBottomColor: theme.colors.border }]}>
             <Text style={[styles.eventType, { color: theme.colors.text }]}>{formatDate(s.date, lang)} • {formatCurrency(s.total, currency)}</Text>
             <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{s.items.map(i=> `${i.productId} x${i.quantity} ${i.weightKg}kg @${i.price}`).join(" | ").slice(0,120)}</Text>
-            <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>ID {s.id.slice(0,8)} • {s.items.length} items</Text>
+            <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>ID {s.id.slice(0,8)} • {s.items.length} {t("customerDashboard.items", "items")}</Text>
           </View>
         ))}
       </View>
 
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Payment History</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("customerDashboard.paymentHistory", "Payment history")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
-        {payments.length===0 ? <Empty title="No payments recorded." message="Payments will appear here." /> : payments.slice(0,10).map(p=>(
+        {payments.length===0 ? <Empty title={t("customerDashboard.noPaymentsRecorded", "No payments recorded.")} message={t("customerDashboard.paymentsWillAppear", "Payments will appear here.")} /> : payments.slice(0,10).map(p=>(
           <View key={p.id} style={[styles.eventRow, { borderBottomColor: theme.colors.border }]}>
             <Text style={[styles.eventType, { color: theme.colors.text }]}>{formatCurrency(p.amount, currency)}</Text>
-            <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{p.note || "Payment"}</Text>
+            <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{p.note || t("portalCommon.payment", "Payment")}</Text>
             <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>{formatDate(p.date, lang)}</Text>
           </View>
         ))}
       </View>
 
       {/* Customer Actions — neutral management-style action cards (no legacy teal) */}
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Customer Actions</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("customerDashboard.customerActions", "Customer actions")}</Text>
       <View style={styles.actionsGrid}>
         <Pressable
           onPress={()=> router.push("/(app)/profile/insert-shipment" as any)}
@@ -218,8 +217,8 @@ export function CustomerDashboard() {
           ]}
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>Insert Shipment</Text>
-            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Server price authoritative</Text>
+            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{t("customerDashboard.insertShipment", "Insert shipment")}</Text>
+            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("customerDashboard.serverPriceAuthoritative", "Server price is authoritative")}</Text>
           </View>
           <Ionicons name={rtl ? "chevron-back" : "chevron-forward"} size={18} color={theme.colors.primary} />
         </Pressable>
@@ -233,8 +232,8 @@ export function CustomerDashboard() {
           ]}
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>Place Order</Text>
-            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Edit/Cancel while Under Review</Text>
+            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{t("customerDashboard.placeOrder", "Place order")}</Text>
+            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("customerDashboard.editCancelUnderReview", "Edit or cancel while under review")}</Text>
           </View>
           <Ionicons name={rtl ? "chevron-back" : "chevron-forward"} size={18} color={theme.colors.primary} />
         </Pressable>
@@ -248,63 +247,63 @@ export function CustomerDashboard() {
           ]}
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>Discrepancy Report</Text>
-            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Description ≤2000 chars</Text>
+            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{t("customerDashboard.discrepancyReport", "Discrepancy report")}</Text>
+            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("customerDashboard.descriptionMax", "Description ≤2000 chars")}</Text>
           </View>
           <Ionicons name={rtl ? "chevron-back" : "chevron-forward"} size={18} color={theme.colors.primary} />
         </Pressable>
       </View>
 
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Orders</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("customerDashboard.ordersHistory", "Orders")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
-        {orders.length===0 ? <Empty title="No orders yet" message="Your placed orders will appear here." /> : orders.slice(0,10).map(o=>{
+        {orders.length===0 ? <Empty title={t("customerDashboard.noOrdersYet", "No orders yet")} message={t("customerDashboard.placedOrdersWillAppear", "Your placed orders will appear here.")} /> : orders.slice(0,10).map(o=>{
           const sc = statusColorsFor(o.status, theme);
           return (
           <Pressable key={o.id} onPress={()=> router.push("/(app)/profile/customer-orders" as any)} style={[styles.orderRow, { borderBottomColor: theme.colors.border }]}>
             <View style={{flexDirection:"row", alignItems:"center", gap:8}}>
-              <Text style={[styles.eventType, { color: theme.colors.text }]}>Order {o.id.slice(0,8)}</Text>
-              <View style={[styles.badge, { backgroundColor: sc.bg, borderColor: sc.border }]}><Text style={[styles.badgeText, { color: sc.text }]}>{o.status==="under_review" ? "Under Review" : o.status.charAt(0).toUpperCase()+o.status.slice(1)}</Text></View>
+              <Text style={[styles.eventType, { color: theme.colors.text }]}>{t("customerDashboard.order", "Order")} {o.id.slice(0,8)}</Text>
+              <View style={[styles.badge, { backgroundColor: sc.bg, borderColor: sc.border }]}><Text style={[styles.badgeText, { color: sc.text }]}>{t(`common.statuses.${String(o.status || "").toLowerCase()}`, String(o.status || "").replace(/_/g, " "))}</Text></View>
             </View>
-            <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>Total {formatCurrency(o.total, currency)} • {o.items.length} items</Text>
-            <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>Submitted {formatDateTime(o.submittedAt, lang)}{o.reviewedAt? ` • Reviewed ${formatDateTime(o.reviewedAt, lang)}`:""}</Text>
+            <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{t("customerDashboard.total", "Total")} {formatCurrency(o.total, currency)} • {o.items.length} {t("customerDashboard.items", "items")}</Text>
+            <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>{t("customerDashboard.submitted", "Submitted")} {formatDateTime(o.submittedAt, lang)}{o.reviewedAt? ` • ${t("customerDashboard.reviewed", "Reviewed")} ${formatDateTime(o.reviewedAt, lang)}`:""}</Text>
           </Pressable>
           );
         })}
-        {orders.length>0 ? <Pressable onPress={()=> router.push("/(app)/profile/customer-orders" as any)} style={styles.linkBtn}><Text style={[styles.linkText, { color: theme.colors.primary }]}>View all orders ({orders.length}) →</Text></Pressable> : null}
+        {orders.length>0 ? <Pressable onPress={()=> router.push("/(app)/profile/customer-orders" as any)} style={styles.linkBtn}><Text style={[styles.linkText, { color: theme.colors.primary }]}>{t("customerDashboard.viewAllOrders", "View all orders ({count}) →").replace("{count}", String(orders.length))}</Text></Pressable> : null}
       </View>
 
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Request History</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("customerDashboard.requestHistory", "Request history")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
-        {requests.length===0 ? <Empty title="No requests yet" message="Insert Shipment and Discrepancy requests will appear here." /> : requests.slice(0,10).map(r=>{
+        {requests.length===0 ? <Empty title={t("customerDashboard.noRequests", "No requests")} message={t("customerDashboard.requestHistoryHint", "Shipment and discrepancy requests will appear here.")} /> : requests.slice(0,10).map(r=>{
           const sc = statusColorsFor(r.status, theme);
           return (
           <View key={r.id} style={[styles.eventRow, { borderBottomColor: theme.colors.border }]}>
             <View style={{flexDirection:"row", alignItems:"center", gap:8}}>
-              <Text style={[styles.eventType, { color: theme.colors.text }]}>{r.type}</Text>
-              <View style={[styles.badge, { backgroundColor: sc.bg, borderColor: sc.border }]}><Text style={[styles.badgeText, { color: sc.text }]}>{r.status==="under_review" ? "Under Review" : r.status.charAt(0).toUpperCase()+r.status.slice(1)}</Text></View>
+              <Text style={[styles.eventType, { color: theme.colors.text }]}>{t(`requestsManagementPage.types.${String(r.type || "").toLowerCase()}`, String(r.type || "").replace(/_/g, " "))}</Text>
+              <View style={[styles.badge, { backgroundColor: sc.bg, borderColor: sc.border }]}><Text style={[styles.badgeText, { color: sc.text }]}>{t(`common.statuses.${String(r.status || "").toLowerCase()}`, String(r.status || "").replace(/_/g, " "))}</Text></View>
             </View>
-            {r.total!==null && r.total!==undefined ? <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>Total {formatCurrency(r.total, currency)} (server)</Text> : null}
+            {r.total!==null && r.total!==undefined ? <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{t("customerDashboard.total", "Total")} {formatCurrency(r.total, currency)} ({t("customerDashboard.serverPriceAuthoritative", "server")})</Text> : null}
             {r.description ? <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]} numberOfLines={2}>{r.description}</Text> : null}
-            <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>Submitted {formatDateTime(r.submittedAt, lang)}</Text>
+            <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>{t("customerDashboard.submitted", "Submitted")} {formatDateTime(r.submittedAt, lang)}</Text>
           </View>
           );
         })}
-        <Pressable onPress={()=> router.push("/(app)/profile/customer-requests" as any)} style={styles.linkBtn}><Text style={[styles.linkText, { color: theme.colors.primary }]}>View all requests ({requests.length}) →</Text></Pressable>
+        <Pressable onPress={()=> router.push("/(app)/profile/customer-requests" as any)} style={styles.linkBtn}><Text style={[styles.linkText, { color: theme.colors.primary }]}>{t("customerDashboard.viewAllRequests", "View all requests ({count}) →").replace("{count}", String(requests.length))}</Text></Pressable>
       </View>
 
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Activity</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("customerDashboard.activity", "Activity")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
-        <Empty title="Activity via Requests & Orders" message="Customer activity is tracked via request/order history and sales. Direct Customer activity endpoint is not dedicated; request history remains source of truth." />
+        <Empty title={t("customerDashboard.activityViaHistory", "Activity via requests and orders")} message={t("customerDashboard.activityHint", "Customer activity is tracked through request/order history and sales.")} />
       </View>
 
       {/* Export (brown primary CTA preserved) */}
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
-        <Text style={[styles.actionTitle, { color: theme.colors.text }]}>Export</Text>
-        <Text style={[styles.actionHint, { color: theme.colors.textSecondary }]}>Generate a safe Customer summary PDF (own information only).</Text>
+        <Text style={[styles.actionTitle, { color: theme.colors.text }]}>{t("customerDashboard.export", "Export")}</Text>
+        <Text style={[styles.actionHint, { color: theme.colors.textSecondary }]}>{t("customerDashboard.safePdf", "Generate a safe customer summary PDF using your information only.")}</Text>
         <View style={{ marginTop: 12 }}>
-          <Button title={pdfLoading ? "Generating..." : "Export Customer PDF"} onPress={handlePdf} loading={pdfLoading} />
-          <Text style={[styles.pdfHint, { color: theme.colors.textTertiary }]}>Web: print preview • Native: share sheet • Sensitive fields excluded</Text>
-          {Platform.OS==="web" ? <Text style={[styles.pdfHint, { color: theme.colors.textTertiary }]}>On web, allow popups for print.</Text> : null}
+          <Button title={pdfLoading ? t("portalCommon.pdfGenerating", "Generating...") : t("customerDashboard.exportPdf", "Export customer PDF")} onPress={handlePdf} loading={pdfLoading} />
+          <Text style={[styles.pdfHint, { color: theme.colors.textTertiary }]}>{t("customerDashboard.pdfFooter", "Web: print preview • Native: share sheet • Sensitive fields excluded.")}</Text>
+          {Platform.OS==="web" ? <Text style={[styles.pdfHint, { color: theme.colors.textTertiary }]}>{t("customerDashboard.webPopupHint", "On web, allow popups for print.")}</Text> : null}
         </View>
       </View>
 

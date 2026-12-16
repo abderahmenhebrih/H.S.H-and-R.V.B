@@ -25,6 +25,13 @@ async function currentDir(page: Page): Promise<string> {
   return page.evaluate(() => document.documentElement.dir);
 }
 
+function languageCodeForLabel(label: string): string | undefined {
+  if (label === "English") return "en";
+  if (label === "Français") return "fr";
+  if (label === "العربية") return "ar";
+  return undefined;
+}
+
 async function setLanguage(page: Page, code: "en" | "fr" | "ar") {
   await gotoSettings(page);
   // Language row uses StyledSelect; open it and pick the option.
@@ -35,16 +42,16 @@ async function setLanguage(page: Page, code: "en" | "fr" | "ar") {
     .locator('button[aria-haspopup="listbox"]', { hasText: /English|Français|العربية/ })
     .first();
   await expect(trigger).toBeVisible({ timeout: 15000 });
-  // Stabilize: right after navigation the trigger may still show the DEFAULT
-  // language until the canonical Dexie row loads. Acting on the stale text
-  // makes the option click a no-op (already-that-language) with no dialog.
+  // The document pre-paint hint can be ahead of the settings control while
+  // Dexie canonical state hydrates. Wait for both to agree before deciding
+  // whether the requested language is already selected (especially EN, which
+  // is the initial render fallback).
+  await expect.poll(async () => {
+    const documentLanguage = await currentLang(page);
+    const controlLanguage = languageCodeForLabel(((await trigger.textContent()) || "").trim());
+    return controlLanguage === documentLanguage;
+  }, { timeout: 30000 }).toBe(true);
   let current = ((await trigger.textContent()) || "").trim();
-  for (let i = 0; i < 5 && current !== label; i++) {
-    await page.waitForTimeout(700);
-    const next = ((await trigger.textContent()) || "").trim();
-    if (next === current) break;
-    current = next;
-  }
   if (current !== label) {
     // Select + confirm with full retry: a portaled menu click can miss, and
     // a confirm can land while a save is still settling — the final poll is

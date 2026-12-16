@@ -215,24 +215,31 @@ export async function notifySalePurchase(input: { id: string; type: "sale" | "pu
   });
 }
 
-export async function notifyInventory(input: { productId: string; productName: string; quantity: number }): Promise<void> {
+export async function notifyInventory(input: {
+  productId: string;
+  productName: string;
+  previousQuantity: number;
+  quantity: number;
+  eventId: string;
+}): Promise<void> {
   if (!shouldNotifyForRemote()) return;
   const settings: any = await settingsService.get().catch(() => null);
   if (settings?.notifications && settings.notifications.inventory === false) return;
-  let severity: NotificationSeverity = "info";
-  let title = "Stock restored";
-  let key = "restored";
-  if (input.quantity <= 0) {
+  let severity: NotificationSeverity;
+  let title: string;
+  let key: "restored" | "out-of-stock";
+  if (input.previousQuantity > 0 && input.quantity <= 0) {
     severity = "critical";
     title = "Out of stock";
     key = "out-of-stock";
-  } else if (input.quantity < 10) {
-    // Only if we have threshold, for now out-of-stock only as per spec fallback
-    return;
+  } else if (input.previousQuantity <= 0 && input.quantity > 0) {
+    severity = "success";
+    title = "Stock restored";
+    key = "restored";
   } else {
     return;
   }
-  const sourceEventId = `inventory:${input.productId}:${key}`;
+  const sourceEventId = `inventory:${input.productId}:${input.eventId}:${key}`;
   if (await notificationService.findBySourceEventId(sourceEventId)) return;
   await notificationService.create({
     type: "inventory",

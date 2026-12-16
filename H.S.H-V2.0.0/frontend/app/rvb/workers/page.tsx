@@ -7,8 +7,9 @@ import RvbShell from "../../../src/components/rvb/RvbShell";
 import StyledSelect from "../../../src/components/common/StyledSelect";
 import StyledDatePicker from "../../../src/components/common/StyledDatePicker";
 import { rvbUiPreferencesService, RVB_UI_PREFERENCES_EVENT } from "@/src/services/rvb-ui-preferences.service";
-import { DEFAULT_SETTINGS, formatCurrency } from "../../../src/lib/settings";
+import { DEFAULT_SETTINGS, formatCurrency as formatCurrencyBase } from "../../../src/lib/settings";
 import { exactNumberLabel, formatCompactNumber } from "../../../src/lib/compact-number";
+import { rvbActivityLabel, rvbLabel } from "../../../src/lib/rvb-labels";
 import type { Settings, Language } from "../../../src/types/settings/settings";
 import { rvbWorkerService } from "../../../src/services/rvb-worker.service";
 import { rvbAccountService } from "../../../src/services/rvb-account.service";
@@ -281,6 +282,7 @@ function RvbWorkersInner() {
   const [bonusLoading, setBonusLoading] = useState(false);
   const lang = (settings.language as Language) || "en";
   const t = (TR as any)[lang] ?? TR.en;
+  const formatCurrency = (amount: number, currency: any) => formatCurrencyBase(amount, currency, lang);
   const isRtl = lang === "ar";
   const { user } = useRvbAuth();
   const isManager = user?.role === "manager";
@@ -1024,12 +1026,12 @@ function RvbWorkersInner() {
                               <strong style={{ display: "block", fontSize: 13 }}>{acc.displayName}</strong>
                               <small style={{ color: "var(--muted)", fontFamily: "ui-monospace", fontSize: 11 }} dir="ltr">@{acc.tag}</small>
                             </span>
-                            <span className={`${styles.badge} ${styles.badgeRole}`}>{(t as any).roles[acc.role] ?? acc.role}</span>
+                            <span className={`${styles.badge} ${styles.badgeRole}`}>{rvbLabel(acc.role, lang)}</span>
                           </div>
                           <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
-                            <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.roleLabel}</span><span className={styles.detailValue}>{acc.role}</span></div>
-                            <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.statusLabel}</span><span className={`${styles.badge} ${acc.status === "active" ? styles.badgeStatusActive : styles.badgeStatusArchived}`}>{acc.status}</span></div>
-                            <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.onboardingLabel}</span><span className={`${styles.badge} ${acc.onboardingStatus === "pending" ? styles.badgeOnboardingPending : styles.badgeOnboardingComplete}`}>{acc.onboardingStatus}</span></div>
+                            <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.roleLabel}</span><span className={styles.detailValue}>{rvbLabel(acc.role, lang)}</span></div>
+                            <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.statusLabel}</span><span className={`${styles.badge} ${acc.status === "active" ? styles.badgeStatusActive : styles.badgeStatusArchived}`}>{rvbLabel(acc.status, lang)}</span></div>
+                            <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.onboardingLabel}</span><span className={`${styles.badge} ${acc.onboardingStatus === "pending" ? styles.badgeOnboardingPending : styles.badgeOnboardingComplete}`}>{rvbLabel(acc.onboardingStatus, lang)}</span></div>
                             <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.lastLoginLabel}</span><span className={styles.detailValue}>{acc.lastLoginAt ? formatDate(acc.lastLoginAt, lang) : "—"}</span></div>
                             <div className={styles.detailRow}><span className={styles.detailLabel}>{t.details.passwordLabel}</span><span className={styles.detailValue}>{(acc as any).mustChangePassword ? t.details.mustChange : t.details.configured}</span></div>
                           </div>
@@ -1056,7 +1058,7 @@ function RvbWorkersInner() {
                       {requests.map((r) => (
                         <div key={r.id} className={styles.detailRow} style={{ flexDirection: "column", alignItems: "stretch", gap: 6 }}>
                           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-                            <span className={`${styles.badge} ${r.status === "under_review" ? styles.badgeOnboardingPending : r.status === "accepted" ? styles.badgeStatusActive : styles.badgeStatusDisabled}`} style={{ fontSize: 10 }}>{r.type} · {r.status}</span>
+                            <span className={`${styles.badge} ${r.status === "under_review" ? styles.badgeOnboardingPending : r.status === "accepted" ? styles.badgeStatusActive : styles.badgeStatusDisabled}`} style={{ fontSize: 10 }}>{rvbLabel(r.type, lang)} · {rvbLabel(r.status, lang)}</span>
                             <span style={{ fontSize: 11, color: "var(--muted)" }}>{formatDate(r.submittedAt, lang)}</span>
                           </div>
                           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12 }}>
@@ -1094,7 +1096,7 @@ function RvbWorkersInner() {
                       {activities.slice(0, 30).map((a) => (
                         <div key={a.id} className={styles.detailRow} style={{ flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
                           <div style={{ display: "flex", justifyContent: "space-between", width: "100%", gap: 8 }}>
-                            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text)" }}>{a.action}</span>
+                            <span style={{ fontSize: 11, fontWeight: 700, color: "var(--text)" }}>{rvbActivityLabel(a.action, lang)}</span>
                             <span style={{ fontSize: 10, color: "var(--muted)" }}>{formatDate(a.createdAt, lang)}</span>
                           </div>
                           {a.details && <small style={{ color: "var(--muted)", fontSize: 11 }}>{a.details}</small>}
@@ -1136,7 +1138,7 @@ function RvbWorkersInner() {
                       <strong style={{ display: "block", fontSize: 12, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{acc.displayName}</strong>
                       <small style={{ color: "var(--muted)", fontFamily: "ui-monospace", fontSize: 11 }} dir="ltr">@{acc.tag}</small>
                     </span>
-                    <span className={`${styles.badge} ${styles.badgeRole}`} style={{ fontSize: 10 }}>{acc.role}</span>
+                    <span className={`${styles.badge} ${styles.badgeRole}`} style={{ fontSize: 10 }}>{rvbLabel(acc.role, lang)}</span>
                   </button>
                 ))}
               </div>

@@ -11,14 +11,14 @@ import { useTheme } from "@/theme/useTheme";
 import { searchDirectory } from "@/services/directory.service";
 import { createDM } from "@/services/chat.service";
 import { router } from "expo-router";
-import { isRTL, useLanguage } from "@/i18n";
+import { useIsRTL, useLanguage } from "@/i18n";
 
 const ROLES: (string | undefined)[] = [undefined, "worker", "supervisor", "supplier", "customer", "manager"];
 
 export default function DirectoryScreen() {
   const { theme } = useTheme();
   const { t } = useLanguage();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
   const [query, setQuery] = useState("");
   const [role, setRole] = useState<string | undefined>(undefined);
   const [results, setResults] = useState<any[]>([]);

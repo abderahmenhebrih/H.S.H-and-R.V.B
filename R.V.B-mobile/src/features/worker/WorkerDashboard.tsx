@@ -10,8 +10,8 @@ import { useAuthStore } from "@/stores/auth-store";
 import { getWorkerPortal, getWorkerFinancialEvents, getWorkerActivities, getWorkerRequests, getConfig } from "@/services/worker.service";
 import type { WorkerProfile, WorkerFinancialEvent, WorkerActivity, WorkerRequest } from "@/types/worker";
 import { formatCurrency } from "@/utils/currency";
-import { formatDate, formatDateTime, getCurrentLanguage } from "@/utils/date";
-import { isRTL } from "@/i18n";
+import { formatDate, formatDateTime } from "@/utils/date";
+import { useIsRTL, useLanguage } from "@/i18n";
 import { sanitizeForPdf, buildWorkerPdfHtml } from "@/utils/pdf";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
@@ -26,7 +26,7 @@ type Props = {
 
 function SummaryCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   const { theme } = useTheme();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
   return (
     <View
       style={[
@@ -45,7 +45,7 @@ function SummaryCard({ label, value, sub }: { label: string; value: string; sub?
 
 function Row({ label, value }: { label: string; value: string }) {
   const { theme } = useTheme();
-  const rtl = isRTL();
+  const rtl = useIsRTL();
   return (
     <View
       style={[
@@ -89,16 +89,15 @@ export function WorkerDashboard() {
       setRequests(rRes.requests);
       setCurrency(cRes.currency || "DA");
     } catch (e: any) {
-      const msg = e?.message || "Failed to load worker data";
       // Distinguish network vs terminal
       if (e?.code === "RVB_SESSION_REVOKED" || e?.code === "RVB_ACCOUNT_DISABLED") {
-        setError("Session revoked. Please login again.");
+        setError("portalCommon.sessionRevoked");
       } else if (e?.code === "NETWORK_ERROR" || e?.code === "TIMEOUT") {
-        setError("Connection problem. Pull to retry.");
+        setError("portalCommon.connectionProblem");
       } else if (e?.status === 404) {
-        setError(e?.message || "Worker not found. Check linked entity.");
+        setError("portalCommon.workerNotFound");
       } else {
-        setError(msg);
+        setError("portalCommon.workerLoadFailed");
       }
     } finally {
       setLoading(false);
@@ -118,8 +117,7 @@ export function WorkerDashboard() {
   const bonuses = events.filter((e) => e.type === "bonus");
   const absences = events.filter((e) => e.type === "absence");
   const bonusTotal = bonuses.reduce((s, e) => s + (e.amount || 0), 0);
-  const rtl = isRTL();
-  const lang = getCurrentLanguage();
+  const { t, lang, isRTL: rtl } = useLanguage();
 
   const handlePdf = async () => {
     if (!worker) return;
@@ -132,31 +130,31 @@ export function WorkerDashboard() {
         if (Print.printAsync) {
           await Print.printAsync({ html });
         } else {
-          Alert.alert("PDF", "Print not available on this platform");
+          Alert.alert(t("portalCommon.pdfTitle", "PDF"), t("portalCommon.printUnavailable", "Print not available on this platform"));
         }
       } else {
         const { uri } = await Print.printToFileAsync({ html });
         if (await Sharing.isAvailableAsync()) {
           await Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: `Worker-${worker.name}.pdf` });
         } else {
-          Alert.alert("PDF Generated", uri);
+          Alert.alert(t("portalCommon.pdfGenerated", "PDF generated"), uri);
         }
       }
-    } catch (e: any) {
-      Alert.alert("PDF Failed", e?.message || "Could not generate PDF");
+    } catch {
+      Alert.alert(t("portalCommon.pdfFailed", "PDF failed"), t("portalCommon.couldNotGeneratePdf", "Could not generate PDF"));
     } finally {
       setPdfLoading(false);
     }
   };
 
-  if (loading) return <Loading message="Loading worker profile..." />;
+  if (loading) return <Loading message={t("portalCommon.loadingWorkerProfile", "Loading worker profile...")} />;
 
   if (error && !worker) {
-    return <ErrorState title="Could not load worker" message={error} onRetry={loadAll} />;
+    return <ErrorState title={t("portalCommon.workerLoadFailed", "Failed to load worker data")} message={t(error)} onRetry={loadAll} />;
   }
 
   if (!worker) {
-    return <ErrorState title="Worker not found" message={error || "No worker linked to this account."} onRetry={loadAll} />;
+    return <ErrorState title={t("portalCommon.workerNotFound", "Worker not found")} message={error ? t(error) : t("portalCommon.noWorkerLinked", "No worker linked to this account.")} onRetry={loadAll} />;
   }
 
   return (
@@ -174,52 +172,52 @@ export function WorkerDashboard() {
         <View style={[styles.headerText, rtl && { alignItems: "flex-end", marginLeft: 0, marginRight: 12 }]}>
           <Text style={[styles.name, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{worker.name}</Text>
           <Text style={[styles.tag, { color: theme.colors.primary }, rtl && { textAlign: "right" }]}>@{account?.tag}</Text>
-          <Text style={[styles.role, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{worker.position} • {worker.status}</Text>
+          <Text style={[styles.role, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{worker.position} • {t(`common.statuses.${String(worker.status || "").toLowerCase()}`, String(worker.status || ""))}</Text>
         </View>
         <NotificationBell />
       </View>
 
       {error ? (
         <View style={{ marginTop: 12 }}>
-          <ErrorState title="Connection problem" message={error} onRetry={loadAll} />
+          <ErrorState title={t("portalCommon.connectionProblem", "Connection problem")} message={t(error)} onRetry={loadAll} />
         </View>
       ) : null}
 
       {/* Summary Cards */}
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Summary</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("portalCommon.summary", "Summary")}</Text>
       <View style={styles.summaryGrid}>
-        <SummaryCard label="Current Credit" value={formatCurrency(worker.balance, currency)} sub="Worker.balance" />
-        <SummaryCard label="Monthly Salary" value={formatCurrency(worker.monthlySalary, currency)} />
-        <SummaryCard label="Starting Salary" value={formatCurrency(worker.startingSalary, currency)} />
-        <SummaryCard label="Bonuses" value={bonuses.length ? `${bonuses.length} • ${formatCurrency(bonusTotal, currency)}` : "No bonuses"} sub={bonuses.length ? "total" : "No bonuses recorded."} />
-        <SummaryCard label="Absences" value={`${absences.length}`} sub={absences.length ? `${absences.length} recorded` : "No absences recorded."} />
+        <SummaryCard label={t("portalCommon.currentCredit", "Current credit")} value={formatCurrency(worker.balance, currency)} />
+        <SummaryCard label={t("portalCommon.monthlySalary", "Monthly salary")} value={formatCurrency(worker.monthlySalary, currency)} />
+        <SummaryCard label={t("portalCommon.startingSalary", "Starting salary")} value={formatCurrency(worker.startingSalary, currency)} />
+        <SummaryCard label={t("portalCommon.bonuses", "Bonuses")} value={bonuses.length ? `${bonuses.length} • ${formatCurrency(bonusTotal, currency)}` : t("portalCommon.noBonuses", "No bonuses")} sub={bonuses.length ? t("portalCommon.total", "total") : t("portalCommon.noBonusesRecorded", "No bonuses recorded.")} />
+        <SummaryCard label={t("portalCommon.absences", "Absences")} value={`${absences.length}`} sub={absences.length ? `${absences.length} ${t("portalCommon.recorded", "recorded")}` : t("portalCommon.noAbsences", "No absences recorded.")} />
       </View>
 
       {/* Profile Details */}
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right", marginTop: 16 }]}>Profile Details</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right", marginTop: 16 }]}>{t("portalCommon.profileDetails", "Profile details")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
-        <Row label="Name" value={worker.name} />
-        <Row label="Phone" value={worker.phone} />
-        <Row label="Address" value={worker.address || "-"} />
-        <Row label="Birth date" value={worker.birthDate ? formatDate(worker.birthDate, lang) : "-"} />
-        <Row label="Employment date" value={formatDate(worker.employmentDate, lang)} />
-        <Row label="Position" value={worker.position} />
-        <Row label="Notes" value={worker.notes || "-"} />
-        <Row label="Current Credit" value={formatCurrency(worker.balance, currency)} />
-        <Row label="Currency" value={currency} />
+        <Row label={t("portalCommon.name", "Name")} value={worker.name} />
+        <Row label={t("portalCommon.phone", "Phone")} value={worker.phone} />
+        <Row label={t("portalCommon.address", "Address")} value={worker.address || "-"} />
+        <Row label={t("portalCommon.birthDate", "Birth date")} value={worker.birthDate ? formatDate(worker.birthDate, lang) : "-"} />
+        <Row label={t("portalCommon.employmentDate", "Employment date")} value={formatDate(worker.employmentDate, lang)} />
+        <Row label={t("portalCommon.position", "Position")} value={worker.position} />
+        <Row label={t("portalCommon.notes", "Notes")} value={worker.notes || "-"} />
+        <Row label={t("portalCommon.currentCredit", "Current credit")} value={formatCurrency(worker.balance, currency)} />
+        <Row label={t("portalCommon.currency", "Currency")} value={currency} />
       </View>
 
       {/* Bonuses */}
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Bonuses</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("portalCommon.bonuses", "Bonuses")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
         {bonuses.length === 0 ? (
-          <Empty title="No bonuses recorded." message="Bonuses will appear here when management grants them." />
+          <Empty title={t("portalCommon.noBonusesRecorded", "No bonuses recorded.")} message={t("portalCommon.bonusesWillAppear", "Bonuses will appear here when management grants them.")} />
         ) : (
           bonuses.slice(0, 10).map((b) => (
             <View key={b.id} style={[styles.eventRow, { borderBottomColor: theme.colors.border }]}>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.eventType, { color: theme.colors.text }]}>Bonus • {formatCurrency(b.amount, currency)}</Text>
-                <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{b.note || "Bonus"}</Text>
+                <Text style={[styles.eventType, { color: theme.colors.text }]}>{t("portalCommon.bonus", "Bonus")} • {formatCurrency(b.amount, currency)}</Text>
+                <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{b.note || t("portalCommon.bonus", "Bonus")}</Text>
                 <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>{formatDate(b.createdAt, lang)}</Text>
               </View>
             </View>
@@ -228,16 +226,16 @@ export function WorkerDashboard() {
       </View>
 
       {/* Absences */}
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Absences</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("portalCommon.absences", "Absences")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
         {absences.length === 0 ? (
-          <Empty title="No absences recorded." message="Absence history will appear here." />
+          <Empty title={t("portalCommon.noAbsences", "No absences recorded.")} message={t("portalCommon.absenceHistoryWillAppear", "Absence history will appear here.")} />
         ) : (
           absences.slice(0, 10).map((a) => (
             <View key={a.id} style={[styles.eventRow, { borderBottomColor: theme.colors.border }]}>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.eventType, { color: theme.colors.text }]}>Absence</Text>
-                <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{a.note || "Absence"}</Text>
+                <Text style={[styles.eventType, { color: theme.colors.text }]}>{t("portalCommon.absence", "Absence")}</Text>
+                <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{a.note || t("portalCommon.absence", "Absence")}</Text>
                 <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>{formatDate(a.createdAt, lang)}</Text>
               </View>
             </View>
@@ -246,18 +244,18 @@ export function WorkerDashboard() {
       </View>
 
       {/* Financial History */}
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Financial History</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("portalCommon.financialHistory", "Financial history")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
         {events.length === 0 ? (
-          <Empty title="No financial events" message="Payments, loans, bonuses and adjustments will appear here." />
+          <Empty title={t("portalCommon.noFinancialEvents", "No financial events")} message={t("portalCommon.financialEventsWillAppear", "Payments, loans, bonuses and adjustments will appear here.")} />
         ) : (
           events.slice(0, 15).map((e) => (
             <View key={e.id} style={[styles.eventRow, { borderBottomColor: theme.colors.border }]}>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.eventType, { color: theme.colors.text }]}>
-                  {e.type} • {formatCurrency(e.amount, currency)}
+                  {t(`portalCommon.${String(e.type || "").toLowerCase()}`, String(e.type || ""))} • {formatCurrency(e.amount, currency)}
                 </Text>
-                <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{e.note || e.type}</Text>
+                <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{e.note || t(`portalCommon.${String(e.type || "").toLowerCase()}`, String(e.type || ""))}</Text>
                 <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>
                   {formatDateTime(e.createdAt, lang)} • {e.balanceBefore} → {e.balanceAfter} {currency}
                 </Text>
@@ -268,7 +266,7 @@ export function WorkerDashboard() {
       </View>
 
       {/* Worker Actions — neutral management-style action cards (no legacy teal) */}
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Worker Actions</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("portalCommon.workerActions", "Worker actions")}</Text>
       <View style={styles.actionsGrid}>
         <Pressable
           onPress={() => router.push("/(app)/profile/payment" as any)}
@@ -280,8 +278,8 @@ export function WorkerDashboard() {
           ]}
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>Payment Request</Text>
-            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Amount ≤ Current Credit</Text>
+            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{t("portalCommon.paymentRequest", "Payment request")}</Text>
+            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("portalCommon.amountAtMostCredit", "Amount ≤ current credit")}</Text>
           </View>
           <Ionicons name={rtl ? "chevron-back" : "chevron-forward"} size={18} color={theme.colors.primary} />
         </Pressable>
@@ -295,8 +293,8 @@ export function WorkerDashboard() {
           ]}
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>Loan Application</Text>
-            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Amount {" > "} Current Credit</Text>
+            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{t("portalCommon.loanApplication", "Loan application")}</Text>
+            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("portalCommon.amountGreaterCredit", "Amount > current credit")}</Text>
           </View>
           <Ionicons name={rtl ? "chevron-back" : "chevron-forward"} size={18} color={theme.colors.primary} />
         </Pressable>
@@ -310,33 +308,33 @@ export function WorkerDashboard() {
           ]}
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>Discrepancy Report</Text>
-            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Description ≤2000 chars</Text>
+            <Text style={[styles.actionTitle, { color: theme.colors.text }, rtl && { textAlign: "right" }]}>{t("portalCommon.discrepancyReport", "Discrepancy report")}</Text>
+            <Text style={[styles.actionHint, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("portalCommon.descriptionMax", "Description ≤2000 chars")}</Text>
           </View>
           <Ionicons name={rtl ? "chevron-back" : "chevron-forward"} size={18} color={theme.colors.primary} />
         </Pressable>
       </View>
 
       {/* Request History (inline) */}
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Request History</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("portalCommon.requestHistory", "Request history")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
         {requests.length === 0 ? (
-          <Empty title="No requests yet" message="Your payment, loan and discrepancy requests will appear here." />
+          <Empty title={t("portalCommon.noRequests", "No requests yet")} message={t("portalCommon.requestHistoryWillAppear", "Your payment, loan and discrepancy requests will appear here.")} />
         ) : (
           requests.slice(0, 20).map((r) => <RequestRow key={r.id} req={r} currency={currency} lang={lang} />)
         )}
         {requests.length > 0 ? (
           <Pressable onPress={() => router.push("/(app)/profile/requests" as any)} style={styles.linkBtn}>
-            <Text style={[styles.linkText, { color: theme.colors.primary }]}>View all requests ({requests.length}) →</Text>
+            <Text style={[styles.linkText, { color: theme.colors.primary }]}>{t("portalCommon.viewAllRequests", "View all requests ({count}) →").replace("{count}", String(requests.length))}</Text>
           </Pressable>
         ) : null}
       </View>
 
       {/* Activity Center (inline) */}
-      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>Activity Center</Text>
+      <Text style={[styles.sectionTitle, { color: theme.colors.textSecondary }, rtl && { textAlign: "right" }]}>{t("portalCommon.activityCenter", "Activity center")}</Text>
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
         {activities.length === 0 ? (
-          <Empty title="No activity yet" message="Request submissions, approvals and financial events will appear here." />
+          <Empty title={t("portalCommon.noActivity", "No activity yet")} message={t("portalCommon.activityHistoryWillAppear", "Request submissions, approvals and financial events will appear here.")} />
         ) : (
           activities.slice(0, 10).map((a) => (
             <View key={a.id} style={[styles.eventRow, { borderBottomColor: theme.colors.border }]}>
@@ -349,18 +347,18 @@ export function WorkerDashboard() {
           ))
         )}
         <Pressable onPress={() => router.push("/(app)/profile/activity" as any)} style={styles.linkBtn}>
-          <Text style={[styles.linkText, { color: theme.colors.primary }]}>View all activity ({activities.length}) →</Text>
+          <Text style={[styles.linkText, { color: theme.colors.primary }]}>{t("portalCommon.viewAllActivity", "View all activity ({count}) →").replace("{count}", String(activities.length))}</Text>
         </Pressable>
       </View>
 
       {/* PDF Export (brown primary CTA preserved) */}
       <View style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.border }, theme.shadows.xs]}>
-        <Text style={[styles.actionTitle, { color: theme.colors.text }]}>Export</Text>
-        <Text style={[styles.actionHint, { color: theme.colors.textSecondary }]}>Generate a safe Worker summary PDF (own information only, no tokens/IDs).</Text>
+        <Text style={[styles.actionTitle, { color: theme.colors.text }]}>{t("portalCommon.export", "Export")}</Text>
+        <Text style={[styles.actionHint, { color: theme.colors.textSecondary }]}>{t("portalCommon.workerPdfDescription", "Generate a safe worker summary PDF (own information only; no tokens or IDs).")}</Text>
         <View style={{ marginTop: 12 }}>
-          <Button title={pdfLoading ? "Generating..." : "Export Worker PDF"} onPress={handlePdf} loading={pdfLoading} />
-          <Text style={[styles.pdfHint, { color: theme.colors.textTertiary }]}>Web: print preview • Native: share sheet • Sensitive fields excluded (see sanitizeForPdf)</Text>
-          {Platform.OS === "web" ? <Text style={[styles.pdfHint, { color: theme.colors.textTertiary }]}>On web, allow popups for print.</Text> : null}
+          <Button title={pdfLoading ? t("portalCommon.pdfGenerating", "Generating...") : t("portalCommon.exportWorkerPdf", "Export worker PDF")} onPress={handlePdf} loading={pdfLoading} />
+          <Text style={[styles.pdfHint, { color: theme.colors.textTertiary }]}>{t("portalCommon.pdfFooter", "Web: print preview • Native: share sheet • Sensitive fields excluded.")}</Text>
+          {Platform.OS === "web" ? <Text style={[styles.pdfHint, { color: theme.colors.textTertiary }]}>{t("portalCommon.webPopupHint", "On web, allow popups for print.")}</Text> : null}
         </View>
       </View>
 
@@ -371,26 +369,27 @@ export function WorkerDashboard() {
 
 function RequestRow({ req, currency, lang }: { req: WorkerRequest; currency: string; lang: any }) {
   const { theme } = useTheme();
+  const { t } = useLanguage();
   const statusColors =
     req.status === "accepted"
       ? { bg: theme.colors.statusAcceptedBg, border: theme.colors.statusAcceptedBorder, text: theme.colors.statusAcceptedText }
       : req.status === "rejected"
         ? { bg: theme.colors.statusRejectedBg, border: theme.colors.statusRejectedBorder, text: theme.colors.statusRejectedText }
         : { bg: theme.colors.statusUnderReviewBg, border: theme.colors.statusUnderReviewBorder, text: theme.colors.statusUnderReviewText };
-  const statusLabel = req.status === "under_review" ? "Under Review" : req.status === "accepted" ? "Accepted" : "Rejected";
+  const statusLabel = t(`common.statuses.${String(req.status || "").toLowerCase()}`, String(req.status || "").replace(/_/g, " "));
   return (
     <Pressable onPress={() => router.push({ pathname: "/(app)/profile/requests" as any, params: { id: req.id } } as any)} style={[styles.requestRow, { borderBottomColor: theme.colors.border }]}>
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Text style={[styles.eventType, { color: theme.colors.text }]}>{req.type}</Text>
+          <Text style={[styles.eventType, { color: theme.colors.text }]}>{t(`requestsManagementPage.types.${String(req.type || "").toLowerCase()}`, String(req.type || "").replace(/_/g, " "))}</Text>
           <View style={[styles.badge, { backgroundColor: statusColors.bg, borderColor: statusColors.border }]}>
             <Text style={[styles.badgeText, { color: statusColors.text }]}>{statusLabel}</Text>
           </View>
         </View>
-        {req.amount !== null && req.amount !== undefined ? <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>Amount: {formatCurrency(req.amount, currency)}</Text> : null}
+        {req.amount !== null && req.amount !== undefined ? <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{t("portalCommon.amount", "Amount")}: {formatCurrency(req.amount, currency)}</Text> : null}
         {req.description ? <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]} numberOfLines={2}>{req.description}</Text> : null}
-        <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>Submitted {formatDateTime(req.submittedAt, lang)}{req.reviewedAt ? ` • Reviewed ${formatDateTime(req.reviewedAt, lang)}` : ""}</Text>
-        {req.notes ? <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>Review note: {req.notes}</Text> : null}
+        <Text style={[styles.eventDate, { color: theme.colors.textTertiary }]}>{t("portalCommon.submitted", "Submitted")} {formatDateTime(req.submittedAt, lang)}{req.reviewedAt ? ` • ${t("portalCommon.reviewed", "Reviewed")} ${formatDateTime(req.reviewedAt, lang)}` : ""}</Text>
+        {req.notes ? <Text style={[styles.eventNote, { color: theme.colors.textSecondary }]}>{t("portalCommon.reviewNote", "Review note")}: {req.notes}</Text> : null}
       </View>
     </Pressable>
   );

@@ -28,6 +28,8 @@ export interface SyncOperation {
   entityId: string;
   operation: "create" | "update" | "delete" | "upsert";
   payload: unknown;
+  /** Local settings merge base; never sent to the backend. */
+  basePayload?: unknown;
   createdAt: number;
   synced: boolean;
   attempts: number;
